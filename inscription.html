@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const r = await API.register(p);
       Moi.code = r.code;
-      $('#zone').innerHTML = `<div class="carte"><h3>Bienvenue ${esc(r.prenom)} !</h3>
+      $('#zone').innerHTML = `<div class="carte"><h3>Bienvenue ${esc(App.prenom(r.prenom))} !</h3>
         <p>Votre code personnel :</p><div class="code-perso">${esc(r.code)}</div>
         <p class="sous" style="margin-top:6px">Notez-le ou faites une capture d'écran : il vous servira pour le diagnostic et les quiz, sur n'importe quel appareil. Ce navigateur s'en souviendra aussi.</p>
         <div class="actions"><a class="btn" href="diagnostic.html">Faire mon diagnostic</a><a class="btn sec" href="index.html">Retour à l'accueil</a></div></div>`;

@@ -128,7 +128,7 @@
       head.after(b);
     }
     const f = document.createElement('footer');
-    f.innerHTML = `<div class="wrap"><p>${esc(C.formation?.titre || '')}. Formation conçue et animée par ${esc(C.formation?.organisme || '')}, formateur ${esc(C.formation?.formateur || '')}.</p><img src="assets/logo-eclisse.png" alt="Eclisse.com" width="60" height="44"></div>`;
+    f.innerHTML = `<div class="wrap"><p>${esc(C.formation?.titre || '')}. Formation conçue et animée par ${esc(C.formation?.organisme || '')}, formateur senior ${esc(C.formation?.formateur || '')}.</p><div class="pied-logos"><img src="assets/logo-ministere.png" alt="Ministère de la Santé et de la Protection sociale" width="74" height="60"><img src="assets/logo-eclisse.png" alt="Eclisse.com" width="60" height="44"></div></div>`;
     document.body.append(f);
   }
 
@@ -161,8 +161,9 @@
     };
   }
 
+  const prenom = (t) => String(t || '').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
   function bandeauMoi(me) {
-    return `<div class="msg info" style="display:flex;gap:var(--space-sm);align-items:center;flex-wrap:wrap">Vous êtes <b>${esc(me.prenom)} ${esc(me.nom)}</b>, code <b>${esc(me.code)}</b>.
+    return `<div class="msg info" style="display:flex;gap:var(--space-sm);align-items:center;flex-wrap:wrap"><span>Vous êtes <b>${esc(prenom(me.prenom))} ${esc(me.nom)}</b>, code <b>${esc(me.code)}</b>.</span>
       <a href="#" id="pas-moi" style="margin-left:auto">Ce n'est pas moi</a></div>`;
   }
   document.addEventListener('click', (e) => { if (e.target && e.target.id === 'pas-moi') { e.preventDefault(); Moi.code = ''; location.reload(); } });
@@ -186,6 +187,6 @@
     if (all.length > Number(el.dataset.max)) el.checked = false;
   });
 
-  window.App = { C, CFG, DEMO, API, Moi, $, $$, esc, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
+  window.App = { C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
   document.addEventListener('DOMContentLoaded', layout);
 })();

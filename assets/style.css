@@ -223,3 +223,5 @@ details summary { cursor: pointer; padding: var(--space-xs) 0; }
 .fiche-t td, .fiche-t th { white-space: normal; vertical-align: top; }
 .fiche-t td:nth-child(2) { width: 45%; }
 .fiche-t td:nth-child(4) { width: 22%; }
+.logo-msps { height: 104px; width: auto; }
+.pied-logos { display: flex; gap: var(--space-lg); align-items: center; }

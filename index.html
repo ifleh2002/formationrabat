@@ -22,13 +22,13 @@
   <div class="groupe">
     <span class="lib">Formation organisée pour et avec</span>
     <div class="logos">
-      <span class="ministere">Ministère de la Santé et de la Protection sociale<span>Direction de l’Épidémiologie et de Lutte contre les Maladies</span></span>
+      <img class="logo-msps" src="assets/logo-ministere.png" alt="Ministère de la Santé et de la Protection sociale" width="99" height="80"><span class="ministere">Ministère de la Santé et de la Protection sociale<span>Direction de l’Épidémiologie et de Lutte contre les Maladies</span></span>
       <img src="assets/logo-oms.png" alt="Organisation mondiale de la Santé" width="164" height="52">
     </div>
   </div>
   <div class="groupe">
     <span class="lib">Conçue et animée par</span>
-    <div class="logos"><img class="eclisse" src="assets/logo-eclisse.png" alt="Eclisse.com" width="87" height="64"><span class="ministere">IFLEH Driss<span>Formateur</span></span></div>
+    <div class="logos"><img class="eclisse" src="assets/logo-eclisse.png" alt="Eclisse.com" width="87" height="64"><span class="ministere">IFLEH Driss<span>Formateur senior</span></span></div>
   </div>
 </div></section>
 
@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const me = await API.whoami(Moi.code);
       if (me) {
         const nb = Object.keys(me.quiz || {}).length, pre = me.diagnostics?.pre;
-        $('#moi').innerHTML = `<p class="msg ok" style="margin-top:var(--space-lg)">Bonjour ${esc(me.prenom)}, votre code est <b>${esc(me.code)}</b>. Diagnostic : ${pre ? 'niveau ' + esc(pre.niveau) : 'à faire'}. Quiz faits : ${nb}.</p>`;
+        $('#moi').innerHTML = `<p class="msg ok" style="margin-top:var(--space-lg)">Bonjour ${esc(App.prenom(me.prenom))}, votre code est <b>${esc(me.code)}</b>. Diagnostic : ${pre ? 'niveau ' + esc(pre.niveau) : 'à faire'}. Quiz faits : ${nb}.</p>`;
       }
     } catch (e) {}
   }
