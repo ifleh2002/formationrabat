@@ -106,6 +106,15 @@
     },
     deleteParticipant(id) { return this._req(`/rest/v1/participants?id=eq.${id}`, { method: 'DELETE' }); },
     deleteAttempt(table, id) { return this._req(`/rest/v1/${table}?id=eq.${id}`, { method: 'DELETE' }); },
+    async addParticipant(p) {
+      const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const code = Array.from(crypto.getRandomValues(new Uint32Array(6)), (n) => alpha[n % alpha.length]).join('');
+      const row = { code, nom: p.nom.trim().toUpperCase(), prenom: p.prenom.trim(), profession: p.profession.trim(), structure: p.structure || null,
+        region: p.region || null, email: p.email?.trim() || null, telephone: p.telephone?.trim() || null, consentement: true, photo: p.photo || null };
+      const r = await this._req('/rest/v1/participants', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
+      return r[0];
+    },
+    setPhoto(id, photo) { return this._req(`/rest/v1/participants?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ photo: photo || null }) }); },
   };
 
   const API = DEMO && window.MockAPI ? window.MockAPI : Remote;
@@ -137,6 +146,7 @@
         if (!me) { Moi.code = ''; return location.reload(); }
         $$('.nom-profil', head).forEach((x) => (x.textContent = prenom(me.prenom)));
         $('.nom-profil-long', head).textContent = `${prenom(me.prenom)} ${me.nom}`;
+        if (me.photo && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(me.photo)) { const av = $('.avatar', head); av.classList.add('photo'); av.style.backgroundImage = `url("${me.photo}")`; }
       }).catch(() => {});
     }
     $('.burger', head).onclick = (e) => { const o = $('nav.menu', head).classList.toggle('ouvert'); e.currentTarget.setAttribute('aria-expanded', String(o)); };
@@ -204,6 +214,31 @@
     if (all.length > Number(el.dataset.max)) el.checked = false;
   });
 
-  window.App = { C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
+  // Photo de profil : réduite dans le navigateur (JPEG, 480 px au plus) avant l'envoi.
+  function photoJPEG(file) {
+    return new Promise((ok, ko) => {
+      if (!file) return ok('');
+      if (!/^image\//.test(file.type)) return ko(new Error('Choisissez une image (JPEG, PNG…).'));
+      if (file.size > 15 * 1024 * 1024) return ko(new Error('Image trop lourde (15 Mo au plus).'));
+      const img = new Image(); const u = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(u);
+        let max = 480, q = 0.85, out = '';
+        for (let i = 0; i < 8; i++) {
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', q);
+          if (out.length <= 290000) return ok(out);
+          q = Math.max(0.5, q - 0.1); max = Math.round(max * 0.85);
+        }
+        ko(new Error('Image impossible à réduire, essayez une autre photo.'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Image illisible, essayez une autre photo.')); };
+      img.src = u;
+    });
+  }
+
+  window.App = { photoJPEG, C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
   document.addEventListener('DOMContentLoaded', layout);
 })();

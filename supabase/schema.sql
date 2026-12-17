@@ -9,6 +9,7 @@ create table if not exists participants (
   nom text not null, prenom text not null, profession text not null,
   structure text, region text, email text, telephone text,
   consentement boolean not null default false,
+  photo text check (photo is null or (photo ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' and length(photo) <= 300000)),
   created_at timestamptz not null default now()
 );
 create table if not exists quizzes (
@@ -106,7 +107,7 @@ create or replace function public_config() returns jsonb language sql stable sec
 $$;
 
 create or replace function register(p jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
-declare c text; alpha text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int; r participants;
+declare c text; alpha text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int; r participants; ph text;
 begin
   if coalesce(_setting('inscriptions_ouvertes'), 'true'::jsonb) <> 'true'::jsonb then raise exception 'Les inscriptions sont fermées.'; end if;
   if coalesce(trim(p->>'nom'),'') = '' or coalesce(trim(p->>'prenom'),'') = '' or coalesce(trim(p->>'profession'),'') = '' then
@@ -114,14 +115,17 @@ begin
   if coalesce((p->>'consentement')::boolean, false) is not true then
     raise exception 'Merci d''accepter l''utilisation de vos réponses pour le suivi de la formation.'; end if;
   if (select count(*) from participants) >= 200 then raise exception 'Nombre maximal d''inscriptions atteint.'; end if;
+  ph := nullif(p->>'photo', '');
+  if ph is not null and (ph !~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' or length(ph) > 300000) then
+    raise exception 'Photo non valide (image JPEG de 300 Ko au plus).'; end if;
   loop
     c := ''; for i in 1..6 loop c := c || substr(alpha, 1 + floor(random() * length(alpha))::int, 1); end loop;
     exit when not exists (select 1 from participants where code = c);
   end loop;
-  insert into participants (code, nom, prenom, profession, structure, region, email, telephone, consentement)
+  insert into participants (code, nom, prenom, profession, structure, region, email, telephone, consentement, photo)
   values (c, upper(left(trim(p->>'nom'),80)), left(trim(p->>'prenom'),80), left(trim(p->>'profession'),120),
           nullif(left(p->>'structure',120),''), nullif(left(p->>'region',120),''), nullif(left(trim(p->>'email'),160),''),
-          nullif(left(trim(p->>'telephone'),40),''), true)
+          nullif(left(trim(p->>'telephone'),40),''), true, ph)
   returning * into r;
   return jsonb_build_object('code', r.code, 'prenom', r.prenom, 'nom', r.nom);
 end $$;
@@ -131,7 +135,7 @@ declare r participants;
 begin
   r := _participant(p_code);
   if r.id is null then return null; end if;
-  return jsonb_build_object('code', r.code, 'prenom', r.prenom, 'nom', r.nom, 'profession', r.profession,
+  return jsonb_build_object('code', r.code, 'prenom', r.prenom, 'nom', r.nom, 'profession', r.profession, 'photo', r.photo,
     'diagnostics', coalesce((select jsonb_object_agg(phase, jsonb_build_object('note20', note20, 'niveau', niveau)) from diagnostics where participant_id = r.id), '{}'::jsonb),
     'quiz', coalesce((select jsonb_object_agg(quiz_id, jsonb_build_object('note20', note20, 'correct', correct, 'total', total)) from quiz_attempts where participant_id = r.id), '{}'::jsonb));
 end $$;
@@ -226,3 +230,6 @@ insert into settings (key, value) values
   ('inscriptions_ouvertes', 'true'), ('diag_pre_ouvert', 'true'), ('diag_post_ouvert', 'false'),
   ('afficher_corrige', 'true'), ('visio_salle', '"Eclisse-PHI-IA-Rabat-2026"')
 on conflict (key) do nothing;
+
+-- Mise à jour d'une base existante (photo facultative)
+alter table participants add column if not exists photo text;

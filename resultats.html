@@ -45,7 +45,9 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const { C, $, $$, esc, fmt, API, DEMO, message, mention } = App;
-  let D = null, R = null, vueClass = 'gen', filtre = '', vueQ = 'pre', ficheId = '';
+  let D = null, R = null, vueClass = 'gen', filtre = '', vueQ = 'pre', ficheId = '', ajoutOuvert = false;
+  const okPhoto = (x) => typeof x === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(x);
+  const vignette = (p) => okPhoto(p.photo) ? `<img class="vignette" src="${p.photo}" alt="">` : '<span class="vignette vide"></span>';
   const sec = (p) => $(`section[data-p="${p}"]`);
 
   // ---------------------------------------------------------- connexion
@@ -217,39 +219,80 @@ document.addEventListener('DOMContentLoaded', () => {
     if (l) {
       const test = D.questions.filter(q => q.bloc === 'test');
       const ligneQ = (q, i, rep, det) => `<tr><td class="num">${i + 1}</td><td>${esc(q.label)}</td><td>${vide(rep) ? '<span class="sous">sans réponse</span>' : esc(texteRep(q, rep))}</td><td>${det ? '<span class="tag in">Juste</span>' : `<span class="tag out">Faux</span><div class="sous" style="font-size:var(--text-xs);margin:2px 0 0">Attendu : ${esc(bonneRep(q))}</div>`}</td></tr>`;
-      const diag = (d, t) => d ? `<div class="bloc-q"><h3>${t} : ${fmt(d.note20)}/20, niveau ${esc(d.niveau)}</h3>
+      const diag = (d, t) => d ? `<div class="bloc-q"><h3>${t} : ${fmt(d.note20)}/20, niveau ${esc(d.niveau)} <button class="btn petit danger" data-eff="diagnostics:${d.id}">Effacer ses réponses</button></h3>
           <p class="sous">IA générale ${d.score_ia}/10, IA agentique ${d.score_agentique}/5. Auto-évaluation : IA ${fmt(d.autoeval_ia)}/5, agentique ${fmt(d.autoeval_agentique)}/5.</p>
           <div class="table-wrap"><table class="fiche-t"><thead><tr><th class="num">N°</th><th>Question</th><th>Sa réponse</th><th>Résultat</th></tr></thead><tbody>${test.map((q, i) => ligneQ(q, i, d.reponses?.[q.id], d.details?.[q.id])).join('')}</tbody></table></div></div>`
         : `<div class="bloc-q"><h3>${t}</h3><p class="sous">Pas encore passé.</p></div>`;
       const profil = l.pre?.profil ? `<div class="bloc-q"><h3>Profil déclaré</h3><div class="table-wrap"><table><tbody>${C.profil.map(p => { const v = l.pre.profil[p.id]; return `<tr><td>${esc(p.label)}</td><td><b>${esc(Array.isArray(v) ? v.join(', ') : v || '—')}</b></td></tr>`; }).join('')}
           ${C.autoeval.map(a => `<tr><td>${esc(a.label)}</td><td><b>${esc(l.pre.autoeval?.[a.id] ?? '—')}/5</b>${l.post?.autoeval?.[a.id] ? ` → ${esc(l.post.autoeval[a.id])}/5 au test final` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : '';
       const quiz = D.quizzes.map(z => { const a = D.attempts.find(x => x.participant_id === l.id && x.quiz_id === z.id); const qs = D.questions.filter(q => q.quiz_id === z.id);
-        return a ? `<div class="bloc-q"><h3>${esc(z.titre)} : ${fmt(a.note20)}/20 (${a.correct}/${a.total})</h3><div class="table-wrap"><table class="fiche-t"><thead><tr><th class="num">N°</th><th>Question</th><th>Sa réponse</th><th>Résultat</th></tr></thead><tbody>${qs.map((q, i) => ligneQ(q, i, a.reponses?.[q.id], a.details?.[q.id])).join('')}</tbody></table></div></div>`
+        return a ? `<div class="bloc-q"><h3>${esc(z.titre)} : ${fmt(a.note20)}/20 (${a.correct}/${a.total}) <button class="btn petit danger" data-eff="quiz_attempts:${a.id}">Effacer ses réponses</button></h3><div class="table-wrap"><table class="fiche-t"><thead><tr><th class="num">N°</th><th>Question</th><th>Sa réponse</th><th>Résultat</th></tr></thead><tbody>${qs.map((q, i) => ligneQ(q, i, a.reponses?.[q.id], a.details?.[q.id])).join('')}</tbody></table></div></div>`
           : `<div class="bloc-q"><h3>${esc(z.titre)}</h3><p class="sous">Pas de réponse.</p></div>`; }).join('');
       corps = `<div class="kpis"><div class="kpi"><div class="v">${l.pre ? fmt(l.pre.note20) : '—'}</div><div class="l">Diagnostic initial /20</div></div>
           <div class="kpi"><div class="v">${l.post ? fmt(l.post.note20) : '—'}</div><div class="l">Test final /20</div></div>
           <div class="kpi"><div class="v">${l.prog === null ? '—' : (l.prog >= 0 ? '+' : '') + fmt(l.prog)}</div><div class="l">Progression</div></div>
           <div class="kpi"><div class="v">${fmt(l.moyQuiz)}</div><div class="l">Moyenne des quiz (${l.nbQuiz}/${D.quizzes.length})</div></div>
           <div class="kpi"><div class="v">${fmt(l.finale)}</div><div class="l">Note finale, rang ${l.rang ?? '—'}</div></div></div>
-        <p class="sous" style="margin-top:10px">${esc(l.p.profession)}${l.p.structure ? ', ' + esc(l.p.structure) : ''}${l.p.region ? ', ' + esc(l.p.region) : ''}. Code ${esc(l.p.code)}.</p>
+        <div class="fiche-tete"><span class="photo-apercu" ${okPhoto(l.p.photo) ? `style="background-image:url('${l.p.photo}')"` : ''}></span>
+          <div><p class="sous" style="margin:0">${esc(l.p.profession)}${l.p.structure ? ', ' + esc(l.p.structure) : ''}${l.p.region ? ', ' + esc(l.p.region) : ''}. Code ${esc(l.p.code)}.</p>
+          <div class="actions" style="margin-top:6px"><label class="btn petit sec" for="f-photo">${l.p.photo ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="f-photo" accept="image/*" class="cache">
+          ${l.p.photo ? '<button class="btn petit sec" id="f-photo-x">Retirer la photo</button>' : ''}</div><div id="f-m"></div></div></div>
+        <p class="sous" style="font-size:14px">« Effacer ses réponses » supprime ce diagnostic ou ce quiz : le participant pourra le repasser tant qu'il est ouvert.</p>
         <div style="margin-top:var(--space-lg)">${diag(l.pre, 'Diagnostic initial')}${diag(l.post, 'Test final')}${quiz}${profil}</div>`;
     }
     sec('fiche').innerHTML = `<div class="champ" style="max-width:420px"><label for="f-part">Participant</label><select id="f-part"><option value="">Choisir…</option>${opts}</select></div>${corps}`;
     $('#f-part').onchange = (e) => { ficheId = e.target.value; fiche(); };
+    $$('[data-eff]', sec('fiche')).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer l’effacement ?'; return; }
+      const [t, id] = b.dataset.eff.split(':'); b.disabled = true;
+      try { await API.deleteAttempt(t, id); await charger(); } catch (e) { alert(e.message); b.disabled = false; }
+    });
+    if ($('#f-photo')) $('#f-photo').onchange = async (e) => {
+      try { const ph = await App.photoJPEG(e.target.files[0]); if (!ph) return; await API.setPhoto(ficheId, ph); await charger(); }
+      catch (err) { message($('#f-m'), 'err', err.message); }
+    };
+    if ($('#f-photo-x')) $('#f-photo-x').onclick = async () => { try { await API.setPhoto(ficheId, null); await charger(); } catch (err) { message($('#f-m'), 'err', err.message); } };
   }
 
   // ---------------------------------------------------------- participants
   function participants() {
     const f = filtre.toLowerCase();
     const liste = R.lignes.filter(l => !f || [l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.code].join(' ').toLowerCase().includes(f));
-    sec('part').innerHTML = `<div class="champ" style="max-width:360px"><input type="text" id="filtre" placeholder="Rechercher (nom, structure, code…)" value="${esc(filtre)}"></div>
-      <div class="table-wrap"><table><thead><tr><th>Code</th><th>Nom</th><th>Prénom</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
-      <tbody>${liste.map(l => `<tr><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
+    sec('part').innerHTML = `<details class="ajout carte" ${ajoutOuvert ? 'open' : ''}><summary class="btn">+ Ajouter un inscrit</summary>
+        <form id="f-ajout" novalidate>
+          <div class="ligne2"><div class="champ"><label for="a-nom">Nom</label><input id="a-nom" maxlength="80" required></div><div class="champ"><label for="a-prenom">Prénom</label><input id="a-prenom" maxlength="80" required></div></div>
+          <div class="champ"><label for="a-prof">Profession / fonction</label><input id="a-prof" maxlength="120" required></div>
+          <div class="ligne2"><div class="champ"><label for="a-struct">Structure</label><select id="a-struct"><option value="">Choisir…</option>${C.structures.map(s => `<option>${esc(s)}</option>`).join('')}</select></div>
+            <div class="champ"><label for="a-reg">Région</label><select id="a-reg"><option value="">Choisir…</option><option>Niveau central</option>${C.regions.map(s => `<option>${esc(s)}</option>`).join('')}</select></div></div>
+          <div class="ligne2"><div class="champ"><label for="a-mail">E-mail <span class="opt">(facultatif)</span></label><input id="a-mail" type="email" maxlength="160"></div>
+            <div class="champ"><label for="a-tel">Téléphone <span class="opt">(facultatif)</span></label><input id="a-tel" maxlength="40"></div></div>
+          <div class="champ"><label for="a-photo">Photo <span class="opt">(facultatif)</span></label><div class="photo-champ"><span class="photo-apercu" id="a-apercu"></span><input type="file" id="a-photo" accept="image/*"></div></div>
+          <div id="a-m"></div><div class="actions"><button class="btn" id="a-go">Ajouter</button></div>
+        </form></details>
+      <div class="champ" style="max-width:360px"><input type="text" id="filtre" placeholder="Rechercher (nom, structure, code…)" value="${esc(filtre)}"></div>
+      <div class="table-wrap"><table><thead><tr><th>Photo</th><th>Code</th><th>Nom</th><th>Prénom</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
+      <tbody>${liste.map(l => `<tr><td>${vignette(l.p)}</td><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
         <td>${esc(l.p.email || '')}</td><td>${esc(l.p.telephone || '')}</td><td>${l.pre ? esc(l.pre.niveau) : '—'}</td><td class="num">${l.nbQuiz}</td><td>${new Date(l.p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td style="white-space:nowrap"><button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="12" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
-      <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses.</p>`;
+        <td style="white-space:nowrap"><button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="13" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
+      <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses. Pour effacer seulement un diagnostic ou un quiz, ouvrez sa « Fiche ».</p>`;
+    sec('part').insertAdjacentHTML('afterbegin', '<div id="flash-part"></div>');
     const inp = $('#filtre'); inp.oninput = () => { filtre = inp.value; participants(); const i2 = $('#filtre'); i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); };
     $$('[data-fiche]', sec('part')).forEach(b => b.onclick = () => ouvrirFiche(b.dataset.fiche));
+    $('details.ajout', sec('part')).ontoggle = (e) => { ajoutOuvert = e.target.open; };
+    let aPhoto = '';
+    $('#a-photo').onchange = async (e) => {
+      try { aPhoto = await App.photoJPEG(e.target.files[0]); $('#a-apercu').style.backgroundImage = aPhoto ? `url("${aPhoto}")` : ''; }
+      catch (err) { aPhoto = ''; e.target.value = ''; message($('#a-m'), 'err', err.message); }
+    };
+    $('#f-ajout').onsubmit = async (e) => {
+      e.preventDefault();
+      const p = { nom: $('#a-nom').value, prenom: $('#a-prenom').value, profession: $('#a-prof').value, structure: $('#a-struct').value, region: $('#a-reg').value,
+        email: $('#a-mail').value, telephone: $('#a-tel').value, photo: aPhoto };
+      if (!p.nom.trim() || !p.prenom.trim() || !p.profession.trim()) return message($('#a-m'), 'err', 'Nom, prénom et profession sont obligatoires.');
+      $('#a-go').disabled = true;
+      try { const r = await API.addParticipant(p); ajoutOuvert = false; await charger(); message($('#flash-part'), 'ok', `${p.prenom.trim()} ${p.nom.trim().toUpperCase()} est inscrit. Son code personnel : ${r.code}`); }
+      catch (err) { message($('#a-m'), 'err', err.message); $('#a-go').disabled = false; }
+    };
     $$('[data-del]', sec('part')).forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
       try { await API.deleteParticipant(b.dataset.del); await charger(); } catch (e) { alert(e.message); }
@@ -324,9 +367,9 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Rang', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', ...R.jours.map(j => 'Note J' + j), 'Moyenne quiz', 'Test initial', 'Niveau initial', 'Test final', 'Progression', 'Note finale', 'Mention'],
     ...R.lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9)).map(l => [l.rang ?? '', l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, ...R.jours.map(j => n2(l.notesJour[j])), n2(l.moyQuiz), n2(l.pre?.note20), l.pre?.niveau, n2(l.post?.note20), n2(l.prog), n2(l.finale), l.finale === null ? '' : mention(l.finale)])]);
   $('#b-csv2').onclick = () => csv('participants-formation-phi-ia.csv', [
-    ['Code', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', 'E-mail', 'Téléphone', 'Inscription', ...C.profil.map(p => p.label), 'Auto-éval. IA /5', 'Auto-éval. agentique /5', 'Test IA /10', 'Test agentique /5'],
+    ['Code', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', 'E-mail', 'Téléphone', 'Inscription', ...C.profil.map(p => p.label), 'Auto-éval. IA /5', 'Auto-éval. agentique /5', 'Test IA /10', 'Test agentique /5', 'Photo fournie'],
     ...R.lignes.map(l => [l.p.code, l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.email, l.p.telephone, new Date(l.p.created_at).toLocaleString('fr-FR'),
-      ...C.profil.map(p => { const v = l.pre?.profil?.[p.id]; return Array.isArray(v) ? v.join(', ') : v; }), n2(l.pre?.autoeval_ia), n2(l.pre?.autoeval_agentique), l.pre?.score_ia, l.pre?.score_agentique])]);
+      ...C.profil.map(p => { const v = l.pre?.profil?.[p.id]; return Array.isArray(v) ? v.join(', ') : v; }), n2(l.pre?.autoeval_ia), n2(l.pre?.autoeval_agentique), l.pre?.score_ia, l.pre?.score_agentique, l.p.photo ? 'oui' : 'non'])]);
 
   // ---------------------------------------------------------- chargement
   async function charger() {

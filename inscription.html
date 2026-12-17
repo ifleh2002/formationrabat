@@ -24,6 +24,10 @@
       <div class="champ"><label for="email">E-mail <span class="opt">(facultatif)</span></label><input type="email" id="email" maxlength="160" autocomplete="email"></div>
       <div class="champ"><label for="tel">Téléphone / WhatsApp <span class="opt">(facultatif)</span></label><input type="tel" id="tel" maxlength="40" autocomplete="tel"></div>
     </div>
+    <div class="champ"><label for="photo">Photo de profil <span class="opt">(facultatif)</span></label>
+      <div class="photo-champ"><span class="photo-apercu" id="apercu" aria-hidden="true"></span>
+        <div><input type="file" id="photo" accept="image/*"><div class="sous" style="font-size:var(--text-xs);margin:4px 0 0">Une photo d’identité, visage bien visible. Elle servira pour votre certificat de formation.</div>
+        <button type="button" class="btn petit sec cache" id="photo-x" style="margin-top:6px">Retirer la photo</button></div></div></div>
     <div class="champ"><label class="case"><input type="checkbox" id="consent"> <span>J’accepte que mes réponses et mes résultats soient utilisés pour le suivi pédagogique de cette formation.</span></label></div>
     <div id="m"></div>
     <div class="actions"><button class="btn" id="go">M’inscrire</button></div>
@@ -35,10 +39,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const { C, $, esc, API, Moi, message } = App;
   $('#structure').insertAdjacentHTML('beforeend', C.structures.map(s => `<option>${esc(s)}</option>`).join(''));
   $('#region').insertAdjacentHTML('beforeend', C.regions.map(s => `<option>${esc(s)}</option>`).join(''));
+  let photo = '';
+  $('#photo').onchange = async (e) => {
+    try { photo = await App.photoJPEG(e.target.files[0]); $('#apercu').style.backgroundImage = photo ? `url("${photo}")` : ''; $('#photo-x').classList.toggle('cache', !photo); $('#m').innerHTML = ''; }
+    catch (err) { photo = ''; e.target.value = ''; $('#apercu').style.backgroundImage = ''; message($('#m'), 'err', err.message); }
+  };
+  $('#photo-x').onclick = () => { photo = ''; $('#photo').value = ''; $('#apercu').style.backgroundImage = ''; $('#photo-x').classList.add('cache'); };
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const p = { nom: $('#nom').value, prenom: $('#prenom').value, profession: $('#profession').value, structure: $('#structure').value,
-      region: $('#region').value, email: $('#email').value, telephone: $('#tel').value, consentement: $('#consent').checked };
+      region: $('#region').value, email: $('#email').value, telephone: $('#tel').value, consentement: $('#consent').checked, photo };
     if (!p.nom.trim() || !p.prenom.trim() || !p.profession.trim()) return message($('#m'), 'err', 'Nom, prénom et profession sont obligatoires.');
     if (!p.consentement) return message($('#m'), 'err', "Merci de cocher la case d'accord pour continuer.");
     $('#go').disabled = true;
