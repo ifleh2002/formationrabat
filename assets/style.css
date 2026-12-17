@@ -257,3 +257,20 @@ details.ajout { margin: 0 0 var(--space-md); }
 details.ajout:not([open]) { background: none; border: 0; padding: 0; box-shadow: none; }
 details.ajout > summary { cursor: pointer; display: inline-flex; }
 details.ajout[open] > summary { margin-bottom: var(--space-sm); }
+
+/* ---------- podium du classement */
+.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); margin: 0 0 var(--space-lg); }
+.podium-carte { position: relative; text-align: center; background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule); border-top: 4px solid #c9a227; border-radius: var(--radius-ctl); padding: var(--space-lg) var(--space-md) var(--space-md); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.podium-carte.r2 { border-top-color: #9aa3ad; }
+.podium-carte.r3 { border-top-color: #b0703c; }
+.podium-rang { position: absolute; top: 10px; left: 12px; font-weight: 700; font-size: var(--text-sm); color: var(--color-muted); }
+.podium-photo { width: 104px; height: 104px; border-radius: 50%; object-fit: cover; display: block; margin-bottom: var(--space-sm); border: 3px solid #c9a227; }
+.r2 .podium-photo { border-color: #9aa3ad; } .r3 .podium-photo { border-color: #b0703c; }
+.podium-init { display: flex; align-items: center; justify-content: center; background: #e3edf7; color: var(--color-brand); font-size: 34px; font-weight: 700; }
+.podium-carte h3 { margin: 0; font-size: var(--text-md); }
+.podium-carte .sous { margin: 0; font-size: var(--text-sm); }
+.podium-note { font-size: 30px; font-weight: 700; color: var(--color-brand); line-height: 1.1; margin-top: var(--space-xs); }
+.podium-note small { font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
+.podium-mention { font-size: var(--text-sm); color: var(--color-ink-2); margin-bottom: var(--space-sm); }
+.suite-class { margin: 0 0 var(--space-sm); font-size: var(--text-md); }
+@media (max-width: 760px) { .podium { grid-template-columns: 1fr; } }

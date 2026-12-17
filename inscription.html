@@ -21,7 +21,7 @@
       <div class="champ"><label for="region">Région</label><select id="region"><option value="">Choisir…</option><option>Niveau central</option></select></div>
     </div>
     <div class="ligne2">
-      <div class="champ"><label for="email">E-mail <span class="opt">(facultatif)</span></label><input type="email" id="email" maxlength="160" autocomplete="email"></div>
+      <div class="champ"><label for="email">E-mail</label><input type="email" id="email" required maxlength="160" autocomplete="email" placeholder="Pour retrouver votre code en cas d’oubli"></div>
       <div class="champ"><label for="tel">Téléphone / WhatsApp <span class="opt">(facultatif)</span></label><input type="tel" id="tel" maxlength="40" autocomplete="tel"></div>
     </div>
     <div class="champ"><label for="photo">Photo de profil <span class="opt">(facultatif)</span></label>
@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const p = { nom: $('#nom').value, prenom: $('#prenom').value, profession: $('#profession').value, structure: $('#structure').value,
       region: $('#region').value, email: $('#email').value, telephone: $('#tel').value, consentement: $('#consent').checked, photo };
     if (!p.nom.trim() || !p.prenom.trim() || !p.profession.trim()) return message($('#m'), 'err', 'Nom, prénom et profession sont obligatoires.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email.trim())) return message($('#m'), 'err', 'Indiquez une adresse e-mail valide : elle sert à vous renvoyer votre code en cas d’oubli.');
     if (!p.consentement) return message($('#m'), 'err', "Merci de cocher la case d'accord pour continuer.");
     $('#go').disabled = true;
     try {

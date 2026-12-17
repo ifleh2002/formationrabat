@@ -112,6 +112,8 @@ begin
   if coalesce(_setting('inscriptions_ouvertes'), 'true'::jsonb) <> 'true'::jsonb then raise exception 'Les inscriptions sont fermées.'; end if;
   if coalesce(trim(p->>'nom'),'') = '' or coalesce(trim(p->>'prenom'),'') = '' or coalesce(trim(p->>'profession'),'') = '' then
     raise exception 'Nom, prénom et profession sont obligatoires.'; end if;
+  if coalesce(trim(p->>'email'),'') !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]{2,}$' then
+    raise exception 'Indiquez une adresse e-mail valide : elle sert à vous renvoyer votre code en cas d''oubli.'; end if;
   if coalesce((p->>'consentement')::boolean, false) is not true then
     raise exception 'Merci d''accepter l''utilisation de vos réponses pour le suivi de la formation.'; end if;
   if (select count(*) from participants) >= 200 then raise exception 'Nombre maximal d''inscriptions atteint.'; end if;
