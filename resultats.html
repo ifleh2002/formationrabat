@@ -264,6 +264,9 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('type') === 'signup' || h.get('access_token')) { history.replaceState(null, '', location.pathname); message($('#m-login'), 'ok', 'Adresse confirmée. Connectez-vous avec votre e-mail et votre mot de passe.'); }
+  else if (h.get('error_description')) { history.replaceState(null, '', location.pathname); message($('#m-login'), 'err', 'Lien de confirmation invalide ou expiré : ' + h.get('error_description')); }
   setInterval(() => { if (!$('#app').classList.contains('cache') && document.visibilityState === 'visible' && !document.activeElement?.closest('form')) charger(); }, 60000);
 });
 </script>

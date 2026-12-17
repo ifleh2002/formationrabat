@@ -76,7 +76,8 @@
       if (!(await this.rpc('is_admin'))) { this.logout(); throw new Error("Ce compte n'est pas autorisé comme formateur."); }
     },
     async signup(email, password) {
-      const r = await fetch(`${this.url}/auth/v1/signup`, { method: 'POST', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const retour = location.origin + location.pathname.replace(/[^/]*$/, '') + 'resultats.html';
+      const r = await fetch(`${this.url}/auth/v1/signup?redirect_to=${encodeURIComponent(retour)}`, { method: 'POST', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.msg || j.error_description || 'Création refusée');
       return j;
