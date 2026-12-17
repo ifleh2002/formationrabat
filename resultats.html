@@ -30,12 +30,13 @@
       </div>
     </div>
     <div class="onglets" id="tabs">
-      <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Réussite par question</button>
+      <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Quiz et diagnostic</button><button data-t="fiche">Fiche participant</button>
       <button data-t="part">Participants</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
     </div>
     <section data-p="bord"></section>
     <section data-p="class" class="cache"></section>
     <section data-p="quest" class="cache"></section>
+<section data-p="fiche" class="cache"></section>
     <section data-p="part" class="cache"></section>
     <section data-p="pilot" class="cache"></section>
     <section data-p="docs" class="cache"></section>
@@ -44,7 +45,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const { C, $, $$, esc, fmt, API, DEMO, message, mention } = App;
-  let D = null, R = null, vueClass = 'gen', filtre = '';
+  let D = null, R = null, vueClass = 'gen', filtre = '', vueQ = 'pre', ficheId = '';
   const sec = (p) => $(`section[data-p="${p}"]`);
 
   // ---------------------------------------------------------- connexion
@@ -156,14 +157,85 @@ document.addEventListener('DOMContentLoaded', () => {
     $$('[data-v]', sec('class')).forEach(b => b.onclick = () => { vueClass = b.dataset.v; classement(); });
   }
 
-  // ---------------------------------------------------------- réussite par question
+  // ---------------------------------------------------------- quiz et diagnostic : questions, corrigés, choix des participants
+  const vide = (r) => r === null || r === undefined || r === '' || (Array.isArray(r) && !r.length);
+  const texteRep = (q, r) => vide(r) ? '' : q.type === 'text' ? String(r) : q.type === 'multi' ? r.map(i => q.options?.[i] ?? '?').join(' ; ') : (q.options?.[r] ?? '?');
+  const bonneRep = (q) => q.type === 'text' ? (q.answer || []).join(' / ') : q.type === 'multi' ? q.answer.map(i => q.options[i]).join(' ; ') : q.options[q.answer];
+  function blocsQ() {
+    const test = D.questions.filter(q => q.bloc === 'test');
+    return [{ k: 'pre', titre: 'Diagnostic initial', qs: test, rep: D.diagnostics.filter(x => x.phase === 'pre') },
+      { k: 'post', titre: 'Test final', qs: test, rep: D.diagnostics.filter(x => x.phase === 'post') },
+      ...D.quizzes.map(z => ({ k: z.id, titre: z.titre, court: 'Quiz J' + z.jour, quiz: z, qs: D.questions.filter(q => q.quiz_id === z.id), rep: D.attempts.filter(a => a.quiz_id === z.id) }))];
+  }
   function questions() {
-    const blocs = [{ titre: 'Test initial (diagnostic)', qs: D.questions.filter(q => q.bloc === 'test'), rep: D.diagnostics.filter(x => x.phase === 'pre') },
-      { titre: 'Test final', qs: D.questions.filter(q => q.bloc === 'test'), rep: D.diagnostics.filter(x => x.phase === 'post') },
-      ...D.quizzes.map(z => ({ titre: z.titre, qs: D.questions.filter(q => q.quiz_id === z.id), rep: D.attempts.filter(a => a.quiz_id === z.id) }))];
-    sec('quest').innerHTML = blocs.map(b => `<div class="bloc-q"><h3>${esc(b.titre)} <span class="badge">${b.rep.length} réponse(s)</span></h3>
-      ${b.rep.length ? `<div class="barres">${b.qs.map((q, i) => { const ok = b.rep.filter(r => r.details?.[q.id]).length; const pct = Math.round(100 * ok / b.rep.length);
-        return `<div class="barre" title="${esc(q.label)}"><span>${i + 1}. ${esc(q.label.length > 48 ? q.label.slice(0, 46) + '…' : q.label)}</span><div class="piste"><div class="rempli ${pct < 50 ? 'rouge' : pct < 70 ? 'or' : ''}" style="width:${pct}%"></div></div><span class="n">${pct} %</span></div>`; }).join('')}</div>` : '<p class="sous">Pas encore de réponses.</p>'}</div>`).join('');
+    const blocs = blocsQ(); const b = blocs.find(x => x.k === vueQ) || blocs[0];
+    const n = b.rep.length, notes = b.rep.map(r => Number(r.note20));
+    const nom = (pid) => { const p = D.participants.find(x => x.id === pid); return p ? `${p.prenom} ${p.nom}` : '?'; };
+    const etat = b.quiz ? (b.quiz.ouvert ? '<span class="badge ouvert">Ouvert</span>' : '<span class="badge ferme">Fermé</span>')
+      : ([true, 'true'].includes(D.settings[b.k === 'pre' ? 'diag_pre_ouvert' : 'diag_post_ouvert']) ? '<span class="badge ouvert">Ouvert</span>' : '<span class="badge ferme">Fermé</span>');
+    const cartes = b.qs.map((q, i) => {
+      const ok = b.rep.filter(r => r.details?.[q.id]).length, pct = n ? Math.round(100 * ok / n) : null;
+      const rr = b.rep.map(r => r.reponses?.[q.id]);
+      let detail;
+      if (q.type === 'text') {
+        const m = new Map(); rr.filter(r => !vide(r)).forEach(r => { const k = String(r).trim().toLowerCase(); m.set(k, (m.get(k) || 0) + 1); });
+        detail = `<p class="sous" style="margin:6px 0">Réponse attendue : <b>${esc(bonneRep(q))}</b></p>` + (m.size ? `<div class="barres">${[...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k, v]) =>
+          `<div class="barre"><span>${esc(k)}</span><div class="piste"><div class="rempli ${(q.answer || []).some(a => App.norm(a) === App.norm(k)) ? '' : 'rouge'}" style="width:${Math.round(100 * v / n)}%"></div></div><span class="n">${v}</span></div>`).join('')}</div>` : '');
+      } else {
+        const bons = q.type === 'multi' ? q.answer : [q.answer];
+        detail = `<div class="barres">${q.options.map((o, j) => { const c = rr.filter(r => Array.isArray(r) ? r.map(Number).includes(j) : Number(r) === j && !vide(r)).length; const juste = bons.includes(j);
+          return `<div class="barre"><span>${juste ? '✓ ' : ''}${juste ? '<b>' + esc(o) + '</b>' : esc(o)}</span><div class="piste"><div class="rempli ${juste ? '' : 'rouge'}" style="width:${n ? Math.round(100 * c / n) : 0}%"></div></div><span class="n">${c}</span></div>`; }).join('')}</div>`;
+      }
+      const sans = rr.filter(vide).length;
+      return `<div class="bloc-q"><div class="num" style="font-size:var(--text-xs);color:var(--color-muted)">Question ${i + 1}${q.axe ? ', ' + (q.axe === 'ia' ? 'IA générale' : 'IA agentique') : ''}${q.type === 'multi' ? ', plusieurs réponses' : q.type === 'text' ? ', réponse libre' : ''}</div>
+        <h3 style="margin:4px 0 8px">${esc(q.label)} ${pct === null ? '' : `<span class="badge ${pct >= 70 ? 'fait' : ''}">${pct} % de réussite</span>`}</h3>
+        ${detail}${q.explication ? `<p class="sous" style="margin-top:6px">${esc(q.explication)}</p>` : ''}${sans && n ? `<p class="sous" style="font-size:var(--text-xs)">${sans} sans réponse</p>` : ''}</div>`;
+    }).join('');
+    const tri = b.rep.slice().sort((x, y) => Number(y.note20) - Number(x.note20));
+    sec('quest').innerHTML = `<div class="actions" style="margin:0 0 14px">${blocs.map(x => `<button class="btn petit ${x.k === b.k ? '' : 'sec'}" data-q="${x.k}">${esc(x.court || x.titre)}</button>`).join('')}</div>
+      <h3 style="margin-bottom:4px">${esc(b.titre)} ${etat}</h3>
+      <p class="sous">${b.qs.length} questions. Les bonnes réponses sont marquées ✓ ; chaque barre compte les participants qui ont coché cette réponse.</p>
+      <div class="kpis"><div class="kpi"><div class="v">${n}</div><div class="l">Réponses sur ${D.participants.length} inscrits</div></div>
+        <div class="kpi"><div class="v">${fmt(moyenne(notes))}</div><div class="l">Moyenne /20</div></div>
+        <div class="kpi"><div class="v">${n ? fmt(Math.min(...notes)) + ' – ' + fmt(Math.max(...notes)) : '—'}</div><div class="l">Note la plus basse et la plus haute</div></div>
+</div>
+      ${!b.quiz && n ? `<p class="sous" style="margin-top:8px">Niveaux : ${compter(b.rep.map(r => r.niveau), ['Débutant', 'Initié', 'Intermédiaire', 'Avancé']).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}.</p>` : ''}
+      ${n ? `<details style="margin:14px 0"><summary><b>Notes par participant (${n})</b></summary><div class="table-wrap"><table><thead><tr><th>Participant</th><th class="num">Note /20</th>${b.quiz ? '<th class="num">Bonnes réponses</th>' : '<th>Niveau</th><th class="num">IA générale</th><th class="num">IA agentique</th>'}<th>Envoyé le</th><th></th></tr></thead><tbody>
+        ${tri.map(r => `<tr><td>${esc(nom(r.participant_id))}</td><td class="num"><b>${fmt(r.note20)}</b></td>${b.quiz ? `<td class="num">${r.correct}/${r.total}</td>` : `<td>${esc(r.niveau)}</td><td class="num">${r.score_ia}</td><td class="num">${r.score_agentique}</td>`}
+          <td>${new Date(r.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td><td><button class="btn petit sec" data-fiche="${r.participant_id}">Voir la fiche</button></td></tr>`).join('')}</tbody></table></div></details>` : '<p class="sous" style="margin-top:14px">Pas encore de réponses : vous voyez ci-dessous les questions et leurs corrigés.</p>'}
+      <div class="qcartes" style="margin-top:var(--space-lg)">${cartes}</div>`;
+    $$('[data-q]', sec('quest')).forEach(x => x.onclick = () => { vueQ = x.dataset.q; questions(); });
+    $$('[data-fiche]', sec('quest')).forEach(x => x.onclick = () => ouvrirFiche(x.dataset.fiche));
+  }
+
+  // ---------------------------------------------------------- fiche participant
+  function ouvrirFiche(id) { ficheId = id; fiche(); $$('#tabs button').forEach(x => x.classList.toggle('actif', x.dataset.t === 'fiche')); $$('section[data-p]').forEach(s => s.classList.toggle('cache', s.dataset.p !== 'fiche')); window.scrollTo({ top: 0 }); }
+  function fiche() {
+    const opts = R.lignes.slice().sort((a, b) => a.p.nom.localeCompare(b.p.nom)).map(l => `<option value="${l.id}" ${l.id === ficheId ? 'selected' : ''}>${esc(l.p.nom)} ${esc(l.p.prenom)} (${esc(l.p.code)})</option>`).join('');
+    const l = R.lignes.find(x => x.id === ficheId);
+    let corps = '<p class="sous">Choisissez un participant pour voir son diagnostic et ses quiz, question par question.</p>';
+    if (l) {
+      const test = D.questions.filter(q => q.bloc === 'test');
+      const ligneQ = (q, i, rep, det) => `<tr><td class="num">${i + 1}</td><td>${esc(q.label)}</td><td>${vide(rep) ? '<span class="sous">sans réponse</span>' : esc(texteRep(q, rep))}</td><td>${det ? '<span class="tag in">Juste</span>' : `<span class="tag out">Faux</span><div class="sous" style="font-size:var(--text-xs);margin:2px 0 0">Attendu : ${esc(bonneRep(q))}</div>`}</td></tr>`;
+      const diag = (d, t) => d ? `<div class="bloc-q"><h3>${t} : ${fmt(d.note20)}/20, niveau ${esc(d.niveau)}</h3>
+          <p class="sous">IA générale ${d.score_ia}/10, IA agentique ${d.score_agentique}/5. Auto-évaluation : IA ${fmt(d.autoeval_ia)}/5, agentique ${fmt(d.autoeval_agentique)}/5.</p>
+          <div class="table-wrap"><table class="fiche-t"><thead><tr><th class="num">N°</th><th>Question</th><th>Sa réponse</th><th>Résultat</th></tr></thead><tbody>${test.map((q, i) => ligneQ(q, i, d.reponses?.[q.id], d.details?.[q.id])).join('')}</tbody></table></div></div>`
+        : `<div class="bloc-q"><h3>${t}</h3><p class="sous">Pas encore passé.</p></div>`;
+      const profil = l.pre?.profil ? `<div class="bloc-q"><h3>Profil déclaré</h3><div class="table-wrap"><table><tbody>${C.profil.map(p => { const v = l.pre.profil[p.id]; return `<tr><td>${esc(p.label)}</td><td><b>${esc(Array.isArray(v) ? v.join(', ') : v || '—')}</b></td></tr>`; }).join('')}
+          ${C.autoeval.map(a => `<tr><td>${esc(a.label)}</td><td><b>${esc(l.pre.autoeval?.[a.id] ?? '—')}/5</b>${l.post?.autoeval?.[a.id] ? ` → ${esc(l.post.autoeval[a.id])}/5 au test final` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+      const quiz = D.quizzes.map(z => { const a = D.attempts.find(x => x.participant_id === l.id && x.quiz_id === z.id); const qs = D.questions.filter(q => q.quiz_id === z.id);
+        return a ? `<div class="bloc-q"><h3>${esc(z.titre)} : ${fmt(a.note20)}/20 (${a.correct}/${a.total})</h3><div class="table-wrap"><table class="fiche-t"><thead><tr><th class="num">N°</th><th>Question</th><th>Sa réponse</th><th>Résultat</th></tr></thead><tbody>${qs.map((q, i) => ligneQ(q, i, a.reponses?.[q.id], a.details?.[q.id])).join('')}</tbody></table></div></div>`
+          : `<div class="bloc-q"><h3>${esc(z.titre)}</h3><p class="sous">Pas de réponse.</p></div>`; }).join('');
+      corps = `<div class="kpis"><div class="kpi"><div class="v">${l.pre ? fmt(l.pre.note20) : '—'}</div><div class="l">Diagnostic initial /20</div></div>
+          <div class="kpi"><div class="v">${l.post ? fmt(l.post.note20) : '—'}</div><div class="l">Test final /20</div></div>
+          <div class="kpi"><div class="v">${l.prog === null ? '—' : (l.prog >= 0 ? '+' : '') + fmt(l.prog)}</div><div class="l">Progression</div></div>
+          <div class="kpi"><div class="v">${fmt(l.moyQuiz)}</div><div class="l">Moyenne des quiz (${l.nbQuiz}/${D.quizzes.length})</div></div>
+          <div class="kpi"><div class="v">${fmt(l.finale)}</div><div class="l">Note finale, rang ${l.rang ?? '—'}</div></div></div>
+        <p class="sous" style="margin-top:10px">${esc(l.p.profession)}${l.p.structure ? ', ' + esc(l.p.structure) : ''}${l.p.region ? ', ' + esc(l.p.region) : ''}. Code ${esc(l.p.code)}.</p>
+        <div style="margin-top:var(--space-lg)">${diag(l.pre, 'Diagnostic initial')}${diag(l.post, 'Test final')}${quiz}${profil}</div>`;
+    }
+    sec('fiche').innerHTML = `<div class="champ" style="max-width:420px"><label for="f-part">Participant</label><select id="f-part"><option value="">Choisir…</option>${opts}</select></div>${corps}`;
+    $('#f-part').onchange = (e) => { ficheId = e.target.value; fiche(); };
   }
 
   // ---------------------------------------------------------- participants
@@ -174,9 +246,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="table-wrap"><table><thead><tr><th>Code</th><th>Nom</th><th>Prénom</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
       <tbody>${liste.map(l => `<tr><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
         <td>${esc(l.p.email || '')}</td><td>${esc(l.p.telephone || '')}</td><td>${l.pre ? esc(l.pre.niveau) : '—'}</td><td class="num">${l.nbQuiz}</td><td>${new Date(l.p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td><button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="12" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
+        <td style="white-space:nowrap"><button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="12" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
       <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses.</p>`;
     const inp = $('#filtre'); inp.oninput = () => { filtre = inp.value; participants(); const i2 = $('#filtre'); i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); };
+    $$('[data-fiche]', sec('part')).forEach(b => b.onclick = () => ouvrirFiche(b.dataset.fiche));
     $$('[data-del]', sec('part')).forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
       try { await API.deleteParticipant(b.dataset.del); await charger(); } catch (e) { alert(e.message); }
@@ -260,7 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try { D = await API.adminData(); }
     catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
     $('#login').classList.add('cache'); $('#app').classList.remove('cache');
-    R = calculer(D); bord(); classement(); questions(); participants(); pilotage(); documents();
+    R = calculer(D); bord(); classement(); questions(); fiche(); participants(); pilotage(); documents();
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();

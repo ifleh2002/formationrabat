@@ -216,3 +216,10 @@ footer p { max-width: 56ch; }
 @media (max-width: 40rem) { footer .wrap { grid-template-columns: minmax(0, 1fr); } }
 
 .cache { display: none !important; }
+/* Espace formateur : vue des questions */
+.qcartes h3, #app .bloc-q h3 { max-width: none; }
+.qcartes .barre { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 40px; }
+details summary { cursor: pointer; padding: var(--space-xs) 0; }
+.fiche-t td, .fiche-t th { white-space: normal; vertical-align: top; }
+.fiche-t td:nth-child(2) { width: 45%; }
+.fiche-t td:nth-child(4) { width: 22%; }
