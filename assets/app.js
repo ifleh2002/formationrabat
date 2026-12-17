@@ -11,6 +11,7 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n, d = 1) => (n === null || n === undefined || isNaN(n)) ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const prenom = (t) => String(t || '').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
 
   function mention(note) {
@@ -112,15 +113,32 @@
   // ------------------------------------------------------------ mise en page commune
   const PAGES = [
     ['index.html', 'Accueil'], ['diagnostic.html', 'Diagnostic'],
-    ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['visio.html', 'Visio'], ['resultats.html', 'Espace formateur'],
+    ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['visio.html', 'Visio'],
   ];
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');
-    const nav = PAGES.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+    const formateur = !!API.adminEmail();
+    const pages = formateur ? [...PAGES, ['resultats.html', 'Espace formateur']] : PAGES;
+    const nav = pages.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+    const code = Moi.code;
+    const droite = code
+      ? `<details class="profil"><summary aria-label="Mon profil"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">${esc(code)}</span></summary>
+          <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Participant</b><span>Code personnel : <b>${esc(code)}</b></span></p>
+          <a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
+      : (here === 'inscription.html' ? '' : `<a class="cta" href="inscription.html">M'inscrire</a>`);
     const head = document.createElement('header'); head.className = 'top';
     head.innerHTML = `<div class="wrap"><a class="brand" href="index.html">Formation PHI et IA<small>${esc(C.formation?.lieu || '')}, ${esc(C.formation?.dates || '')}</small></a>
-      <button class="burger" aria-label="Ouvrir le menu" aria-expanded="false">Menu</button><nav class="menu" aria-label="Pages du site">${nav}<a class="cta" href="inscription.html">M'inscrire</a></nav></div>`;
+      <button class="burger" aria-label="Ouvrir le menu" aria-expanded="false">Menu</button><nav class="menu" aria-label="Pages du site">${nav}${droite}</nav></div>`;
     document.body.prepend(head);
+    if (code) {
+      $('.deconnexion', head).onclick = () => { Moi.code = ''; location.href = 'index.html'; };
+      document.addEventListener('click', (e) => { const d = $('details.profil', head); if (d && !d.contains(e.target)) d.open = false; });
+      API.whoami(code).then((me) => {
+        if (!me) { Moi.code = ''; return location.reload(); }
+        $$('.nom-profil', head).forEach((x) => (x.textContent = prenom(me.prenom)));
+        $('.nom-profil-long', head).textContent = `${prenom(me.prenom)} ${me.nom}`;
+      }).catch(() => {});
+    }
     $('.burger', head).onclick = (e) => { const o = $('nav.menu', head).classList.toggle('ouvert'); e.currentTarget.setAttribute('aria-expanded', String(o)); };
     if (DEMO) {
       const b = document.createElement('div'); b.className = 'bandeau';
@@ -128,7 +146,7 @@
       head.after(b);
     }
     const f = document.createElement('footer');
-    f.innerHTML = `<div class="wrap"><p>${esc(C.formation?.titre || '')}. Formation conçue et animée par ${esc(C.formation?.organisme || '')}, formateur senior ${esc(C.formation?.formateur || '')}.</p><div class="pied-logos"><img src="assets/logo-ministere.png" alt="Ministère de la Santé et de la Protection sociale" width="74" height="60"><img src="assets/logo-eclisse.png" alt="Eclisse.com" width="60" height="44"></div></div>`;
+    f.innerHTML = `<div class="wrap"><p>${esc(C.formation?.titre || '')}. Formation conçue et animée par ${esc(C.formation?.organisme || '')}, formateur senior ${esc(C.formation?.formateur || '')}.</p><div class="pied-logos"><img src="assets/logo-ministere.png" alt="Ministère de la Santé et de la Protection sociale" width="74" height="60"><img src="assets/logo-eclisse.png" alt="Eclisse.com" width="60" height="44"></div><a class="acces-formateur" href="resultats.html">Accès formateur</a></div>`;
     document.body.append(f);
   }
 
@@ -161,7 +179,6 @@
     };
   }
 
-  const prenom = (t) => String(t || '').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
   function bandeauMoi(me) {
     return `<div class="msg info" style="display:flex;gap:var(--space-sm);align-items:center;flex-wrap:wrap"><span>Vous êtes <b>${esc(prenom(me.prenom))} ${esc(me.nom)}</b>, code <b>${esc(me.code)}</b>.</span>
       <a href="#" id="pas-moi" style="margin-left:auto">Ce n'est pas moi</a></div>`;

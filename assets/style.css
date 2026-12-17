@@ -225,3 +225,20 @@ details summary { cursor: pointer; padding: var(--space-xs) 0; }
 .fiche-t td:nth-child(4) { width: 22%; }
 .logo-msps { height: 104px; width: auto; }
 .pied-logos { display: flex; gap: var(--space-lg); align-items: center; }
+/* Profil participant dans la barre de menu */
+details.profil { position: relative; margin-inline-start: var(--space-xs); }
+details.profil summary { list-style: none; display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-pill); background: var(--color-brand-2); color: var(--color-on-brand); font-size: var(--text-sm); font-weight: 600; }
+details.profil summary::-webkit-details-marker { display: none; }
+details.profil summary::after { content: "▾"; font-size: var(--text-xs); opacity: .8; }
+details.profil .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--color-sky); display: inline-block; position: relative; overflow: hidden; }
+details.profil .avatar::before { content: ""; position: absolute; left: 7px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-brand); }
+details.profil .avatar::after { content: ""; position: absolute; left: 4px; top: 13px; width: 14px; height: 9px; border-radius: 7px 7px 0 0; background: var(--color-brand); }
+.profil-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 240px; background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); padding: var(--space-sm); display: flex; flex-direction: column; gap: 2px; z-index: 10; }
+.profil-menu .qui { margin: 0 0 var(--space-xs); padding: var(--space-xs) var(--space-sm) var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); color: var(--color-muted); }
+.profil-menu .qui b.nom-profil-long { display: block; color: var(--color-ink); font-size: var(--text-md); }
+nav.menu .profil-menu a { color: var(--color-ink); border-radius: var(--radius-ctl); }
+nav.menu .profil-menu a:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.profil-menu .deconnexion { text-align: left; background: none; border: 0; padding: var(--space-xs) var(--space-sm); font: inherit; font-size: var(--text-sm); font-weight: 600; color: #b42318; cursor: pointer; border-radius: var(--radius-ctl); }
+.profil-menu .deconnexion:hover { background: var(--color-paper-3); }
+footer .acces-formateur { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--color-muted); justify-self: start; }
+@media (max-width: 56rem) { details.profil { margin-inline-start: 0; } .profil-menu { position: static; box-shadow: none; margin-top: var(--space-xs); } }

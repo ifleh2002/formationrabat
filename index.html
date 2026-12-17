@@ -12,7 +12,7 @@
   <div>
     <h1>L’IA au service de la veille sanitaire</h1>
     <p class="lead">Quatre jours de pratique à Rabat, du 21 au 24 décembre 2026.</p>
-    <div class="actions"><a class="btn" href="inscription.html">M’inscrire</a><a class="btn sec" href="diagnostic.html">J’ai déjà mon code</a></div>
+    <div class="actions" id="hero-actions"><a class="btn" href="inscription.html">M’inscrire</a><a class="btn sec" href="diagnostic.html">J’ai déjà mon code</a></div>
     <div id="moi"></div>
   </div>
   <div class="hero-img"><img src="assets/hero.jpg" alt="Une équipe de veille sanitaire analyse des données sur ordinateur" width="1200" height="900"></div>
@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (me) {
         const nb = Object.keys(me.quiz || {}).length, pre = me.diagnostics?.pre;
         $('#moi').innerHTML = `<p class="msg ok" style="margin-top:var(--space-lg)">Bonjour ${esc(App.prenom(me.prenom))}, votre code est <b>${esc(me.code)}</b>. Diagnostic : ${pre ? 'niveau ' + esc(pre.niveau) : 'à faire'}. Quiz faits : ${nb}.</p>`;
+        $('#hero-actions').innerHTML = `<a class="btn" href="${pre ? 'quiz.html' : 'diagnostic.html'}">${pre ? 'Quiz du jour' : 'Faire mon diagnostic'}</a><a class="btn sec" href="documents.html">Documents</a>`;
       }
     } catch (e) {}
   }
