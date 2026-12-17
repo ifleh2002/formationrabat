@@ -292,8 +292,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="table-wrap"><table><thead><tr><th>Photo</th><th>Code</th><th>Nom</th><th>Prénom</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
       <tbody>${liste.map(l => `<tr><td>${vignette(l.p)}</td><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
         <td>${esc(l.p.email || '')}</td><td>${esc(l.p.telephone || '')}</td><td>${l.pre ? esc(l.pre.niveau) : '—'}</td><td class="num">${l.nbQuiz}</td><td>${new Date(l.p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td style="white-space:nowrap">${l.p.email ? `<a class="btn petit sec" href="${mailCode(l.p)}" title="Ouvre votre messagerie avec le message prêt à envoyer">Envoyer le code</a>` : '<button class="btn petit sec" disabled title="Pas d’adresse e-mail">Envoyer le code</button>'} <button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="13" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
-      <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses. Pour effacer seulement un diagnostic ou un quiz, ouvrez sa « Fiche ». « Envoyer le code » ouvre votre messagerie avec un message prêt, que vous n'avez plus qu'à envoyer.</p>`;
+        <td style="white-space:nowrap">${l.p.email ? `<button class="btn petit sec" data-envoi="${l.id}" title="Envoie son code à ${esc(l.p.email)}">Envoyer le code</button>` : '<button class="btn petit sec" disabled title="Pas d’adresse e-mail">Envoyer le code</button>'} <button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="13" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
+      <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses. Pour effacer seulement un diagnostic ou un quiz, ouvrez sa « Fiche ». « Envoyer le code » lui envoie son code par e-mail.</p>`;
     sec('part').insertAdjacentHTML('afterbegin', '<div id="flash-part"></div>');
     const inp = $('#filtre'); inp.oninput = () => { filtre = inp.value; participants(); const i2 = $('#filtre'); i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); };
     $$('[data-fiche]', sec('part')).forEach(b => b.onclick = () => ouvrirFiche(b.dataset.fiche));
@@ -312,6 +312,16 @@ document.addEventListener('DOMContentLoaded', () => {
       try { const r = await API.addParticipant(p); ajoutOuvert = false; await charger(); message($('#flash-part'), 'ok', `${p.prenom.trim()} ${p.nom.trim().toUpperCase()} est inscrit. Son code personnel : ${r.code}`); }
       catch (err) { message($('#a-m'), 'err', err.message); $('#a-go').disabled = false; }
     };
+    $$('[data-envoi]', sec('part')).forEach(b => b.onclick = async () => {
+      const l = R.lignes.find(x => x.id === b.dataset.envoi); if (!l) return;
+      b.disabled = true; const t = b.textContent; b.textContent = 'Envoi…';
+      try { await API.envoyerCode({ participant_id: l.id }); b.textContent = 'Code envoyé ✓'; message($('#flash-part'), 'ok', `Code envoyé à ${l.p.prenom} ${l.p.nom} (${l.p.email}).`); }
+      catch (e) {
+        b.textContent = t; b.disabled = false;
+        if (/pas encore configuré/.test(e.message)) { location.href = mailCode(l.p); message($('#flash-part'), 'info', "L'envoi automatique n'est pas encore configuré : votre messagerie s'ouvre avec le message prêt."); }
+        else message($('#flash-part'), 'err', e.message);
+      }
+    });
     $$('[data-del]', sec('part')).forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
       try { await API.deleteParticipant(b.dataset.del); await charger(); } catch (e) { alert(e.message); }

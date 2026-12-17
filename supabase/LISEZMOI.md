@@ -10,3 +10,14 @@
 
 Testé sur PostgreSQL 16 : inscription, code, diagnostic, quiz fermé/ouvert, correction, une seule tentative,
 aucune lecture directe des corrigés avec la clé publique.
+
+## Envoi automatique du code par e-mail
+
+Fonction `supabase/functions/envoyer-code` (déployée sans vérification JWT : elle contrôle elle-même la session formateur).
+Elle envoie via le SMTP de Gmail (smtp.gmail.com, port 465). Secrets à créer dans Supabase, *Edge Functions > Secrets* :
+
+- `GMAIL_USER` : l'adresse Gmail d'envoi ;
+- `GMAIL_APP_PASSWORD` : un mot de passe d'application Google (16 caractères, compte avec validation en deux étapes).
+
+Sans ces secrets, le bouton « Envoyer le code » ouvre la messagerie du formateur avec le message prêt.
+Un participant ne peut redemander son code qu'une fois toutes les 2 minutes.

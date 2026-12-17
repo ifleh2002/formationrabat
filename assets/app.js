@@ -114,6 +114,7 @@
       const r = await this._req('/rest/v1/participants', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
       return r[0];
     },
+    envoyerCode(arg) { return this._req('/functions/v1/envoyer-code', { method: 'POST', body: JSON.stringify(arg) }); },
     setPhoto(id, photo) { return this._req(`/rest/v1/participants?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ photo: photo || null }) }); },
   };
 
@@ -177,7 +178,20 @@
       <p class="sous" style="margin:0 0 12px">Saisissez le code à 6 caractères reçu à l'inscription.</p>
       <form id="f-code"><div class="champ"><input type="text" id="code" maxlength="6" autocomplete="off" placeholder="Ex. 7KQ2MD" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"></div>
       <div id="m-code"></div>
-      <div class="actions"><button class="btn">Continuer</button><a class="btn sec" href="inscription.html">Je ne suis pas encore inscrit</a></div></form></div>`;
+      <div class="actions"><button class="btn">Continuer</button><a class="btn sec" href="inscription.html">Je ne suis pas encore inscrit</a></div></form>
+      <details class="oubli"><summary>Code oublié ?</summary>
+        <form id="f-oubli"><p class="sous" style="margin:6px 0 8px">Indiquez l'adresse e-mail donnée à l'inscription : nous vous y renvoyons votre code.</p>
+        <div class="champ"><input type="email" id="oubli-mail" maxlength="160" autocomplete="email" placeholder="votre.adresse@exemple.ma"></div>
+        <div id="m-oubli"></div><div class="actions"><button class="btn sec" id="oubli-go">Recevoir mon code</button></div></form></details></div>`;
+    $('#f-oubli').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const m = $('#oubli-mail').value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)) return message($('#m-oubli'), 'err', 'Adresse e-mail invalide.');
+      $('#oubli-go').disabled = true;
+      try { await API.envoyerCode({ email: m }); message($('#m-oubli'), 'ok', "Si cette adresse correspond à une inscription, votre code vient d'y être envoyé. Regardez aussi dans les courriers indésirables."); }
+      catch (e) { message($('#m-oubli'), 'err', e.message); }
+      setTimeout(() => { const b = $('#oubli-go'); if (b) b.disabled = false; }, 30000);
+    };
     $('#f-code').onsubmit = async (ev) => {
       ev.preventDefault();
       const v = $('#code').value.trim().toUpperCase();

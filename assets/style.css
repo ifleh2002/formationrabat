@@ -274,3 +274,7 @@ details.ajout[open] > summary { margin-bottom: var(--space-sm); }
 .podium-mention { font-size: var(--text-sm); color: var(--color-ink-2); margin-bottom: var(--space-sm); }
 .suite-class { margin: 0 0 var(--space-sm); font-size: var(--text-md); }
 @media (max-width: 760px) { .podium { grid-template-columns: 1fr; } }
+
+/* ---------- code oublié */
+details.oubli { margin-top: var(--space-md); padding-top: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
+details.oubli > summary { cursor: pointer; color: var(--color-brand); font-weight: 600; font-size: var(--text-sm); }

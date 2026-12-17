@@ -235,3 +235,4 @@ on conflict (key) do nothing;
 
 -- Mise à jour d'une base existante (photo facultative)
 alter table participants add column if not exists photo text;
+alter table participants add column if not exists code_envoye_at timestamptz;
