@@ -144,19 +144,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const rangHTML = (r) => r ? `<span class="rang r${r <= 3 ? r : ''}">${r}</span>` : '—';
   const initiales = (p) => ((p.prenom || '').trim()[0] || '').toUpperCase() + ((p.nom || '').trim()[0] || '').toUpperCase();
   const portrait = (p) => okPhoto(p.photo) ? `<img class="podium-photo" src="${p.photo}" alt="">` : `<span class="podium-photo podium-init" aria-hidden="true">${esc(initiales(p))}</span>`;
-  const podiumHTML = (top, note, rangDe) => top.length ? `<div class="podium">${top.map(l => { const n = note(l), rg = rangDe(l);
-      return `<article class="podium-carte r${Math.min(rg, 3)}"><div class="podium-rang">${rg === 1 ? '1er' : rg + 'e'}</div>${portrait(l.p)}
+  // Podium toujours affiché : 3 places ; les inscrits sans note complètent, puis des places libres.
+  const podiumHTML = (top, note, rangDe, autres = []) => {
+    const cartes = [...top.map(l => ({ l, rg: rangDe(l), n: note(l) })), ...autres.slice(0, 3 - top.length).map(l => ({ l, rg: null, n: null }))];
+    const html = cartes.map(({ l, rg, n }, i) => `<article class="podium-carte r${rg ? Math.min(rg, 3) : i + 1}${rg ? '' : ' sans-note'}"><div class="podium-rang">${rg ? (rg === 1 ? '1er' : rg + 'e') : (i === 0 ? '1er' : (i + 1) + 'e')}</div>${portrait(l.p)}
         <h3>${esc(App.prenom(l.p.prenom))} ${esc(l.p.nom)}</h3><p class="sous">${esc(l.p.profession)}${l.p.structure ? '<br>' + esc(l.p.structure) : ''}</p>
-        <div class="podium-note">${fmt(n)}<small>/20</small></div><div class="podium-mention">${esc(mention(n))}</div>
-        <button class="btn petit sec" data-fiche="${l.id}">Voir la fiche</button></article>`; }).join('')}</div>` : '';
+        ${rg ? `<div class="podium-note">${fmt(n)}<small>/20</small></div><div class="podium-mention">${esc(mention(n))}</div>` : '<div class="podium-mention">Pas encore de note</div>'}
+        <button class="btn petit sec" data-fiche="${l.id}">Voir la fiche</button></article>`);
+    for (let i = cartes.length; i < 3; i++) html.push(`<article class="podium-carte r${i + 1} libre"><div class="podium-rang">${i === 0 ? '1er' : (i + 1) + 'e'}</div><span class="podium-photo podium-init" aria-hidden="true">?</span><h3>Place à prendre</h3><p class="sous">En attente des résultats</p></article>`);
+    return `<div class="podium">${html.join('')}</div>`;
+  };
   function classement() {
     const { jours, lignes, rj } = R;
     let rows, entete, podium = '';
     if (vueClass === 'gen') {
       rows = lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9) || a.p.nom.localeCompare(b.p.nom));
       const top = rows.filter(l => l.rang !== null && l.rang !== undefined && l.finale !== null).slice(0, 3);
-      podium = podiumHTML(top, l => l.finale, l => l.rang);
-      rows = rows.filter(l => !top.includes(l));
+      const autres = rows.filter(l => !top.includes(l));
+      podium = podiumHTML(top, l => l.finale, l => l.rang, autres);
+      rows = autres.filter(l => !autres.slice(0, 3 - top.length).includes(l));
       entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th>${jours.map(j => `<th class="num">J${j}</th>`).join('')}<th class="num">Moy. quiz</th><th class="num">Test initial</th><th class="num">Test final</th><th class="num">Progression</th><th class="num">Note finale</th><th>Mention</th></tr>`;
       rows = rows.map(l => `<tr><td>${rangHTML(l.rang)}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td>
         ${jours.map(j => `<td class="num">${fmt(l.notesJour[j])}</td>`).join('')}<td class="num">${fmt(l.moyQuiz)}</td>
@@ -166,13 +172,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const j = Number(vueClass), r = rj[j];
       rows = lignes.filter(l => l.notesJour[j] !== null).sort((a, b) => r.get(a.id) - r.get(b.id));
       const top = rows.slice(0, 3);
-      podium = podiumHTML(top, l => l.notesJour[j], l => r.get(l.id));
+      podium = podiumHTML(top, l => l.notesJour[j], l => r.get(l.id), lignes.filter(l => l.notesJour[j] === null));
       rows = rows.slice(3);
       entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th><th>Structure</th><th class="num">Note du jour /20</th><th>Mention</th></tr>`;
       rows = rows.map(l => `<tr><td>${rangHTML(r.get(l.id))}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td class="num"><b>${fmt(l.notesJour[j])}</b></td><td>${esc(mention(l.notesJour[j]))}</td></tr>`).join('');
     }
     sec('class').innerHTML = `<div class="actions" style="margin:0 0 14px">${[['gen', 'Classement général'], ...jours.map(j => [String(j), 'Jour ' + j])].map(([k, t]) => `<button class="btn petit ${vueClass === k ? '' : 'sec'}" data-v="${k}">${t}</button>`).join('')}</div>
-      ${podium}${podium && !rows ? '' : `${podium ? '<h3 class="suite-class">Suite du classement</h3>' : ''}<div class="table-wrap"><table><thead>${entete}</thead><tbody>${rows || '<tr><td colspan="12" class="sous">Aucune note pour le moment.</td></tr>'}</tbody></table></div>`}
+      ${podium}${!rows ? '' : `${podium ? '<h3 class="suite-class">Suite du classement</h3>' : ''}<div class="table-wrap"><table><thead>${entete}</thead><tbody>${rows || '<tr><td colspan="12" class="sous">Aucune note pour le moment.</td></tr>'}</tbody></table></div>`}
       <p class="sous" style="margin-top:var(--space-sm)">${esc(C.bareme.note_finale)} Mentions : ${C.bareme.mentions.map(m => `${m.mention} ≥ ${m.min}`).join(', ')}.</p>`;
     $$('[data-v]', sec('class')).forEach(b => b.onclick = () => { vueClass = b.dataset.v; classement(); });
     $$('[data-fiche]', sec('class')).forEach(b => b.onclick = () => ouvrirFiche(b.dataset.fiche));
