@@ -1,0 +1,190 @@
+/* Site formation PHI & IA — logique commune (sans dépendance externe). */
+(function () {
+  const C = window.CONTENU || {};
+  const _safe = (kind) => { try { const s = window[kind]; s.setItem('__t', '1'); s.removeItem('__t'); return s; } catch (e) { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; } };
+  const LS = _safe('localStorage'), SS = _safe('sessionStorage');
+  const CFG = window.CONFIG || {};
+  const DEMO = !CFG.SUPABASE_URL || !CFG.SUPABASE_KEY;
+
+  // ------------------------------------------------------------ utilitaires
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n, d = 1) => (n === null || n === undefined || isNaN(n)) ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
+
+  function mention(note) {
+    if (note === null || note === undefined || isNaN(note)) return '—';
+    const m = (C.bareme?.mentions || []).find((x) => note >= x.min);
+    return m ? m.mention : '—';
+  }
+  function niveau(note) {
+    const n = (C.niveaux || []).find((x) => note >= x.min);
+    return n ? n.niveau : '—';
+  }
+
+  // code participant (gardé dans le navigateur)
+  const Moi = {
+    get code() { return LS.getItem('phi_code') || ''; },
+    set code(v) { v ? LS.setItem('phi_code', v.toUpperCase().trim()) : LS.removeItem('phi_code'); },
+  };
+
+  // ------------------------------------------------------------ API Supabase (fetch direct)
+  const Remote = {
+    url: (CFG.SUPABASE_URL || '').replace(/\/$/, ''),
+    key: CFG.SUPABASE_KEY,
+    session() { try { return JSON.parse(SS.getItem('phi_admin') || 'null'); } catch { return null; } },
+    async token() {
+      const s = this.session();
+      if (!s) return this.key;
+      if (s.expires_at && Date.now() / 1000 > s.expires_at - 60) {
+        const r = await fetch(`${this.url}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+        if (!r.ok) { SS.removeItem('phi_admin'); return this.key; }
+        const j = await r.json(); this._store(j); return j.access_token;
+      }
+      return s.access_token;
+    },
+    _store(j) { SS.setItem('phi_admin', JSON.stringify({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: j.user?.email })); },
+    async _req(path, opt = {}) {
+      const headers = Object.assign({ apikey: this.key, Authorization: 'Bearer ' + (await this.token()) }, opt.headers || {});
+      if (opt.body && !(opt.body instanceof Blob) && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      const r = await fetch(this.url + path, Object.assign({}, opt, { headers }));
+      const txt = await r.text();
+      let data = null; try { data = txt ? JSON.parse(txt) : null; } catch { data = txt; }
+      if (!r.ok) throw new Error((data && (data.message || data.msg || data.error_description || data.error)) || ('Erreur ' + r.status));
+      return data;
+    },
+    rpc(fn, args) { return this._req('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args || {}) }); },
+    select(t, q = 'select=*') { return this._req(`/rest/v1/${t}?${q}`); },
+
+    config() { return this.rpc('public_config'); },
+    register(p) { return this.rpc('register', { p }); },
+    whoami(code) { return this.rpc('whoami', { p_code: code }); },
+    getTest(code, phase) { return this.rpc('get_test', { p_code: code, p_phase: phase }); },
+    submitDiagnostic(code, phase, profil, autoeval, reponses) { return this.rpc('submit_diagnostic', { p_code: code, p_phase: phase, p_profil: profil, p_autoeval: autoeval, p_reponses: reponses }); },
+    getQuiz(code, id) { return this.rpc('get_quiz', { p_code: code, p_quiz: id }); },
+    submitQuiz(code, id, rep) { return this.rpc('submit_quiz', { p_code: code, p_quiz: id, p_reponses: rep }); },
+    ressources() { return this.rpc('list_ressources'); },
+
+    // espace formateur
+    adminEmail() { return this.session()?.email || null; },
+    async login(email, password) {
+      const r = await fetch(`${this.url}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error_description || j.msg || 'Connexion refusée');
+      this._store(j);
+      if (!(await this.rpc('is_admin'))) { this.logout(); throw new Error("Ce compte n'est pas autorisé comme formateur."); }
+    },
+    async signup(email, password) {
+      const r = await fetch(`${this.url}/auth/v1/signup`, { method: 'POST', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.msg || j.error_description || 'Création refusée');
+      return j;
+    },
+    logout() { SS.removeItem('phi_admin'); },
+    async adminData() {
+      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources] = await Promise.all([
+        this.select('participants', 'select=*&order=created_at'), this.select('diagnostics'), this.select('quiz_attempts'),
+        this.select('quizzes', 'select=*&order=jour,ordre'), this.select('questions', 'select=*&order=ordre'),
+        this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at')]);
+      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources };
+    },
+    setQuizOpen(id, ouvert) { return this._req(`/rest/v1/quizzes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ouvert }) }); },
+    setSetting(key, value) { return this._req('/rest/v1/settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, value }) }); },
+    addRessource(r) { return this._req('/rest/v1/ressources', { method: 'POST', body: JSON.stringify(r) }); },
+    async uploadFile(file) {
+      const safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_');
+      const path = `${Date.now()}_${safe}`;
+      await this._req(`/storage/v1/object/ressources/${path}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'true' }, body: file });
+      return { path, url: `${this.url}/storage/v1/object/public/ressources/${path}` };
+    },
+    async deleteRessource(r) {
+      if (r.storage_path) await this._req(`/storage/v1/object/ressources/${r.storage_path}`, { method: 'DELETE' }).catch(() => {});
+      return this._req(`/rest/v1/ressources?id=eq.${r.id}`, { method: 'DELETE' });
+    },
+    deleteParticipant(id) { return this._req(`/rest/v1/participants?id=eq.${id}`, { method: 'DELETE' }); },
+    deleteAttempt(table, id) { return this._req(`/rest/v1/${table}?id=eq.${id}`, { method: 'DELETE' }); },
+  };
+
+  const API = DEMO && window.MockAPI ? window.MockAPI : Remote;
+
+  // ------------------------------------------------------------ mise en page commune
+  const PAGES = [
+    ['index.html', 'Accueil'], ['diagnostic.html', 'Diagnostic'],
+    ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['visio.html', 'Visio'], ['resultats.html', 'Espace formateur'],
+  ];
+  function layout() {
+    const here = (location.pathname.split('/').pop() || 'index.html');
+    const nav = PAGES.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+    const head = document.createElement('header'); head.className = 'top';
+    head.innerHTML = `<div class="wrap"><a class="brand" href="index.html">Formation PHI et IA<small>${esc(C.formation?.lieu || '')}, ${esc(C.formation?.dates || '')}</small></a>
+      <button class="burger" aria-label="Ouvrir le menu" aria-expanded="false">Menu</button><nav class="menu" aria-label="Pages du site">${nav}<a class="cta" href="inscription.html">M'inscrire</a></nav></div>`;
+    document.body.prepend(head);
+    $('.burger', head).onclick = (e) => { const o = $('nav.menu', head).classList.toggle('ouvert'); e.currentTarget.setAttribute('aria-expanded', String(o)); };
+    if (DEMO) {
+      const b = document.createElement('div'); b.className = 'bandeau';
+      const w = document.createElement('div'); w.className = 'wrap'; w.textContent = "Aperçu de démonstration : les données sont fictives et restent dans ce navigateur. Le site réel sera relié à la base Supabase."; b.append(w);
+      head.after(b);
+    }
+    const f = document.createElement('footer');
+    f.innerHTML = `<div class="wrap"><p>${esc(C.formation?.titre || '')}. Formation conçue et animée par ${esc(C.formation?.organisme || '')}, formateur ${esc(C.formation?.formateur || '')}.</p><img src="assets/logo-eclisse.png" alt="Eclisse.com" width="60" height="44"></div>`;
+    document.body.append(f);
+  }
+
+  function message(el, type, text) { el.innerHTML = `<div class="msg ${type}">${esc(text)}</div>`; }
+
+  // bloc « code participant » réutilisable
+  async function demanderCode(zone, onOk) {
+    const code = Moi.code;
+    if (code) {
+      try {
+        const me = await API.whoami(code);
+        if (me) return onOk(me);
+      } catch (e) { /* on redemande */ }
+      Moi.code = '';
+    }
+    zone.innerHTML = `<div class="carte" style="max-width:34rem">
+      <h3>Votre code personnel</h3>
+      <p class="sous" style="margin:0 0 12px">Saisissez le code à 6 caractères reçu à l'inscription.</p>
+      <form id="f-code"><div class="champ"><input type="text" id="code" maxlength="6" autocomplete="off" placeholder="Ex. 7KQ2MD" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"></div>
+      <div id="m-code"></div>
+      <div class="actions"><button class="btn">Continuer</button><a class="btn sec" href="inscription.html">Je ne suis pas encore inscrit</a></div></form></div>`;
+    $('#f-code').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const v = $('#code').value.trim().toUpperCase();
+      try {
+        const me = await API.whoami(v);
+        if (!me) return message($('#m-code'), 'err', 'Code inconnu. Vérifiez-le ou inscrivez-vous.');
+        Moi.code = v; onOk(me);
+      } catch (e) { message($('#m-code'), 'err', e.message); }
+    };
+  }
+
+  function bandeauMoi(me) {
+    return `<div class="msg info" style="display:flex;gap:var(--space-sm);align-items:center;flex-wrap:wrap">Vous êtes <b>${esc(me.prenom)} ${esc(me.nom)}</b>, code <b>${esc(me.code)}</b>.
+      <a href="#" id="pas-moi" style="margin-left:auto">Ce n'est pas moi</a></div>`;
+  }
+  document.addEventListener('click', (e) => { if (e.target && e.target.id === 'pas-moi') { e.preventDefault(); Moi.code = ''; location.reload(); } });
+
+  // rendu d'une question (single, multi, text, échelle)
+  function renderQuestion(q, i, nom) {
+    let corps = '';
+    if (q.type === 'single') corps = `<div class="choix">${q.options.map((o, j) => `<label><input type="radio" name="${nom}" value="${j}"> <span>${esc(o)}</span></label>`).join('')}</div>`;
+    else if (q.type === 'multi') corps = `<div class="choix">${q.options.map((o, j) => `<label><input type="checkbox" name="${nom}" value="${j}" ${q.max ? `data-max="${q.max}"` : ''}> <span>${esc(o)}</span></label>`).join('')}</div>`;
+    else corps = `<input type="text" name="${nom}" autocomplete="off" placeholder="Votre réponse">`;
+    return `<div class="question" data-id="${esc(q.id)}"><div class="num">Question ${i}</div><div class="enonce">${esc(q.label)}</div>${corps}<div class="corrige cache"></div></div>`;
+  }
+  function lireReponse(form, q, nom) {
+    if (q.type === 'single') { const c = $(`input[name="${nom}"]:checked`, form); return c ? Number(c.value) : null; }
+    if (q.type === 'multi') return $$(`input[name="${nom}"]:checked`, form).map((x) => Number(x.value));
+    const t = $(`input[name="${nom}"]`, form); return t ? t.value.trim() : '';
+  }
+  document.addEventListener('change', (e) => {
+    const el = e.target; if (!el.dataset || !el.dataset.max) return;
+    const all = $$(`input[name="${el.name}"]:checked`);
+    if (all.length > Number(el.dataset.max)) el.checked = false;
+  });
+
+  window.App = { C, CFG, DEMO, API, Moi, $, $$, esc, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
+  document.addEventListener('DOMContentLoaded', layout);
+})();

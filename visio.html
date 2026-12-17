@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visio · Formation PHI &amp; IA</title>
+<meta name="description" content="Salle de visioconférence Jitsi Meet de la formation PHI et IA, avec partage d’écran.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:52rem">
+  <h2>Visio et partage d’écran</h2>
+  <p class="sous">La salle utilise Jitsi Meet, un service gratuit qui fonctionne dans le navigateur, sans installation sur ordinateur.</p>
+  <div class="score">
+    <div>
+      <div class="lib">Salle de la formation</div>
+      <div class="code-perso" id="salle" style="font-size:var(--text-lg);letter-spacing:0">meet.jit.si</div>
+      <a class="btn" id="rejoindre" target="_blank" rel="noopener" href="https://meet.jit.si">Rejoindre la visio</a>
+    </div>
+  </div>
+  <p class="sous">La salle s’ouvre dans un nouvel onglet : gardez ce site ouvert à côté pour les quiz et les documents.</p>
+
+  <h2>Comment faire</h2>
+  <div class="jours">
+    <div class="jour"><div class="num">1</div><div><h3>Rejoindre</h3><p>Cliquez sur « Rejoindre la visio », saisissez votre prénom et votre nom, puis autorisez le micro et la caméra.</p></div></div>
+    <div class="jour"><div class="num">2</div><div><h3>Partager son écran</h3><p>Cliquez sur l’icône « Partager l’écran » en bas, choisissez l’onglet, la fenêtre ou l’écran entier, puis « Partager ». Cliquez à nouveau pour arrêter.</p></div></div>
+    <div class="jour"><div class="num">3</div><div><h3>Sur téléphone</h3><p>Le lien propose l’application gratuite Jitsi Meet, pour Android et iPhone. Le partage d’écran y est aussi disponible.</p></div></div>
+    <div class="jour"><div class="num">4</div><div><h3>Bonnes pratiques</h3><p>Coupez votre micro quand vous ne parlez pas, levez la main avec le bouton prévu et posez vos questions dans le chat.</p></div></div>
+  </div>
+  <p class="msg" style="margin-top:var(--space-xl)">Pour le formateur : la première personne à ouvrir la salle se connecte avec un compte Google ou GitHub pour la démarrer. Une réunion gratuite sur meet.jit.si dure 95 minutes au plus ; si elle s’arrête, relancez le même lien.</p>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const { $, API } = App;
+  try {
+    const cfg = await API.config();
+    const salle = (typeof cfg.visio_salle === 'string' && cfg.visio_salle) || 'Eclisse-PHI-IA-Rabat-2026';
+    $('#salle').textContent = 'meet.jit.si/' + salle;
+    $('#rejoindre').href = 'https://meet.jit.si/' + encodeURIComponent(salle);
+  } catch (e) { $('#salle').textContent = e.message; }
+});
+</script>
+</body></html>

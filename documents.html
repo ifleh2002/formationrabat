@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Documents · Formation PHI &amp; IA</title>
+<meta name="description" content="Supports, exercices et modèles de prompts partagés pendant la formation PHI et IA."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:820px">
+  <h2>Documents partagés</h2>
+  <p class="sous">Supports de cours, exercices, jeux de données fictifs et modèles de prompts, rangés par journée.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const { C, $, esc, API, message } = App;
+  try {
+    const docs = await API.ressources();
+    if (!docs.length) return ($('#zone').innerHTML = '<div class="vide">Aucun document pour le moment. Le formateur les ajoutera au fil des séances.</div>');
+    const groupes = new Map();
+    docs.forEach(d => { const k = d.jour ?? 0; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(d); });
+    const titreJour = (k) => { if (!k) return 'Général'; const j = C.formation.jours.find(x => x.jour === k); return `Jour ${k}` + (j ? ' : ' + j.titre : ''); };
+    const ico = (d) => d.type === 'lien' ? 'Lien' : ((d.url.match(/\.([a-z0-9]{2,4})(?:$|\?)/i) || [])[1] || 'Fichier').toUpperCase().slice(0, 4);
+    $('#zone').innerHTML = [...groupes.keys()].sort((a, b) => a - b).map(k => `<h3 style="margin-top:22px">${esc(titreJour(k))}</h3>` +
+      groupes.get(k).map(d => `<div class="doc"><div class="ico">${ico(d)}</div><div><div class="t">${esc(d.titre)}</div>${d.description ? `<div class="d">${esc(d.description)}</div>` : ''}</div>
+        <a class="btn petit sec" href="${esc(d.url)}" target="_blank" rel="noopener">${d.type === 'lien' ? 'Ouvrir' : 'Télécharger'}</a></div>`).join('')).join('');
+  } catch (e) { message($('#zone'), 'err', e.message); }
+});
+</script>
+</body></html>

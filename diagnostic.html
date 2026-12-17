@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Diagnostic · Formation PHI &amp; IA</title>
+<meta name="description" content="Diagnostic de niveau en IA générale et en IA agentique avant la formation PHI et IA, et test final pour mesurer la progression."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:820px">
+  <h2 id="titre">Diagnostic de niveau</h2>
+  <p class="sous" id="intro">Environ 10 minutes. Il n’y a pas de piège : ce diagnostic sert à adapter la formation à votre niveau.</p>
+  <div id="zone"></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { C, $, $$, esc, fmt, API, Moi, message, demanderCode, bandeauMoi, renderQuestion, lireReponse } = App;
+  const zone = $('#zone');
+
+  demanderCode(zone, async (me) => {
+    let cfg; try { cfg = await API.config(); } catch (e) { return message(zone, 'err', e.message); }
+    const pre = me.diagnostics?.pre, post = me.diagnostics?.post;
+    let phase = null;
+    if (!pre && cfg.diag_pre_ouvert) phase = 'pre';
+    else if (pre && !post && cfg.diag_post_ouvert) phase = 'post';
+
+    if (!phase) {
+      const bloc = (d, t) => d ? `<div class="bloc"><div class="val">${fmt(d.note20)}<small>/20</small></div><div class="lib">${t}, niveau ${esc(d.niveau)}</div></div>` : '';
+      zone.innerHTML = bandeauMoi(me) + (pre || post
+        ? `<div class="score">${bloc(pre, 'Test initial')}${bloc(post, 'Test final')}</div>
+           ${pre && post ? `<p>Progression : <b>${(post.note20 - pre.note20 >= 0 ? '+' : '') + fmt(post.note20 - pre.note20)}</b> point(s).</p>` : ''}
+           <p class="sous" style="margin-top:14px">${post ? 'Merci, vos deux tests sont enregistrés.' : 'Le test final sera ouvert le dernier jour de la formation.'}</p>`
+        : `<div class="msg info">Le diagnostic n'est pas encore ouvert. Revenez un peu plus tard.</div>`);
+      return;
+    }
+
+    let questions;
+    try { questions = await API.getTest(me.code, phase); } catch (e) { zone.innerHTML = bandeauMoi(me); return message(zone.appendChild(document.createElement('div')), 'err', e.message); }
+    if (phase === 'post') { $('#titre').textContent = 'Test final'; $('#intro').textContent = "Le même test qu'au début, pour mesurer votre progression. Environ 5 minutes."; }
+
+    const etapes = phase === 'pre' ? ['Profil', 'Auto-évaluation', 'Test de connaissances'] : ['Auto-évaluation', 'Test de connaissances'];
+    const profilHTML = C.profil.map((p, i) => {
+      const n = 'pf_' + p.id;
+      let corps = p.type === 'text' ? `<textarea name="${n}" maxlength="600"></textarea>`
+        : `<div class="choix">${p.options.map((o, j) => `<label><input type="${p.type === 'single' ? 'radio' : 'checkbox'}" name="${n}" value="${esc(o)}" ${p.max ? `data-max="${p.max}"` : ''}> <span>${esc(o)}</span></label>`).join('')}</div>`;
+      return `<div class="question" data-pf="${p.id}"><div class="num">${i + 1} / ${C.profil.length}${p.optional ? ', facultatif' : ''}</div><div class="enonce">${esc(p.label)}</div>${corps}</div>`;
+    }).join('');
+    const aeHTML = `<p class="sous">De 1 (pas du tout d'accord) à 5 (tout à fait d'accord)</p>` + C.autoeval.map((a, i) => `<div class="question" data-ae="${a.id}">
+      <div class="num">${a.axe === 'ia' ? 'IA générale' : 'IA agentique'}</div><div class="enonce">${esc(a.label)}</div>
+      <div class="echelle">${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="ae_${a.id}" value="${v}"> ${v}</label>`).join('')}</div></div>`).join('');
+    const testHTML = questions.map((q, i) => renderQuestion(q, i + 1, 't_' + q.id)).join('');
+
+    const sections = phase === 'pre' ? [profilHTML, aeHTML, testHTML] : [aeHTML, testHTML];
+    zone.innerHTML = bandeauMoi(me) + `<div class="etapes">${etapes.map((t, i) => `<span data-e="${i}">${i + 1}. ${t}</span>`).join('')}</div>
+      <form id="f" novalidate>${sections.map((s, i) => `<section data-s="${i}" class="${i ? 'cache' : ''}">${s}</section>`).join('')}
+      <div id="m"></div><div class="actions"><button type="button" class="btn sec cache" id="prec">Précédent</button><button type="button" class="btn" id="suiv">Suivant</button></div></form>`;
+    const form = $('#f'); let cur = 0;
+    const show = () => {
+      $$('section', form).forEach((s, i) => s.classList.toggle('cache', i !== cur));
+      $$('.etapes span').forEach((s, i) => { s.className = i === cur ? 'actif' : i < cur ? 'fait' : ''; });
+      $('#prec').classList.toggle('cache', cur === 0);
+      $('#suiv').textContent = cur === sections.length - 1 ? 'Envoyer mes réponses' : 'Suivant';
+      $('#m').innerHTML = ''; window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    show();
+
+    const lireProfil = () => { const o = {}; C.profil.forEach(p => { const n = 'pf_' + p.id;
+      if (p.type === 'text') o[p.id] = $(`[name="${n}"]`, form).value.trim();
+      else if (p.type === 'single') o[p.id] = ($(`[name="${n}"]:checked`, form) || {}).value || null;
+      else o[p.id] = $$(`[name="${n}"]:checked`, form).map(x => x.value); }); return o; };
+    const lireAE = () => { const o = {}; C.autoeval.forEach(a => { const c = $(`[name="ae_${a.id}"]:checked`, form); o[a.id] = c ? c.value : null; }); return o; };
+    const manque = () => {
+      const s = $(`section[data-s="${cur}"]`, form);
+      const vides = $$('.question', s).filter(q => {
+        if (q.dataset.pf) { const p = C.profil.find(x => x.id === q.dataset.pf); if (p.optional) return false;
+          return p.type === 'multi' ? !$$('input:checked', q).length : !$('input:checked', q); }
+        if (q.dataset.ae) return !$('input:checked', q);
+        const qq = questions.find(x => x.id === q.dataset.id); const r = lireReponse(form, qq, 't_' + qq.id);
+        return r === null || r === '' || (Array.isArray(r) && !r.length);
+      });
+      return vides.length;
+    };
+
+    $('#prec').onclick = () => { cur--; show(); };
+    $('#suiv').onclick = async () => {
+      const n = manque();
+      if (n) return message($('#m'), 'err', `Il reste ${n} question(s) sans réponse sur cette page.`);
+      if (cur < sections.length - 1) { cur++; return show(); }
+      const rep = {}; questions.forEach(q => (rep[q.id] = lireReponse(form, q, 't_' + q.id)));
+      $('#suiv').disabled = true;
+      try {
+        const r = await API.submitDiagnostic(me.code, phase, phase === 'pre' ? lireProfil() : null, lireAE(), rep);
+        zone.innerHTML = bandeauMoi(me) + `<div class="carte"><h3>Merci, vos réponses sont enregistrées.</h3>
+          <div class="score" style="margin-top:12px">
+            <div class="bloc"><div class="val">${fmt(r.note20)}<small>/20</small></div><div class="lib">Note du test</div></div>
+            <div class="bloc"><div class="val">${esc(r.niveau)}</div><div class="lib">Niveau</div></div>
+            <div class="bloc"><div class="val">${r.score_ia}<small>/${r.sur_ia}</small></div><div class="lib">IA générale</div></div>
+            <div class="bloc"><div class="val">${r.score_agentique}<small>/${r.sur_agentique}</small></div><div class="lib">IA agentique</div></div>
+          </div><div class="actions"><a class="btn" href="index.html">Retour à l'accueil</a></div></div>`;
+      } catch (e) { message($('#m'), 'err', e.message); $('#suiv').disabled = false; }
+    };
+  });
+});
+</script>
+</body></html>

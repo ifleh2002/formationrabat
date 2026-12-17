@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Espace formateur · Formation PHI &amp; IA</title>
+<meta name="description" content="Espace formateur : indicateurs, résultats, classement et pilotage de la formation PHI et IA."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<meta name="robots" content="noindex">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap">
+  <div id="login" class="cache" style="max-width:460px;margin:20px auto">
+    <h2>Espace formateur</h2>
+    <form id="f-login" class="carte">
+      <div class="champ"><label for="em">E-mail</label><input type="email" id="em" autocomplete="username" required></div>
+      <div class="champ"><label for="pw">Mot de passe</label><input type="password" id="pw" autocomplete="current-password" required minlength="8"></div>
+      <div id="m-login"></div>
+      <div class="actions"><button class="btn" id="b-login">Se connecter</button><button type="button" class="btn sec" id="b-signup">Créer mon accès (1re fois)</button></div>
+    </form>
+  </div>
+
+  <div id="app" class="cache">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px">
+      <h2 style="margin:0">Espace formateur</h2>
+      <span class="sous" id="maj" style="margin:0"></span>
+      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn petit sec" id="b-refresh">Actualiser</button>
+        <button class="btn petit sec" id="b-csv">Exporter le classement (CSV)</button>
+        <button class="btn petit sec" id="b-csv2">Exporter les participants (CSV)</button>
+        <button class="btn petit danger" id="b-logout">Se déconnecter</button>
+      </div>
+    </div>
+    <div class="onglets" id="tabs">
+      <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Réussite par question</button>
+      <button data-t="part">Participants</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
+    </div>
+    <section data-p="bord"></section>
+    <section data-p="class" class="cache"></section>
+    <section data-p="quest" class="cache"></section>
+    <section data-p="part" class="cache"></section>
+    <section data-p="pilot" class="cache"></section>
+    <section data-p="docs" class="cache"></section>
+  </div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { C, $, $$, esc, fmt, API, DEMO, message, mention } = App;
+  let D = null, R = null, vueClass = 'gen', filtre = '';
+  const sec = (p) => $(`section[data-p="${p}"]`);
+
+  // ---------------------------------------------------------- connexion
+  const montrerLogin = () => { $('#login').classList.remove('cache'); $('#app').classList.add('cache'); if (DEMO) { $('#em').value = 'formateur@demo'; $('#pw').value = 'demonstration'; message($('#m-login'), 'info', 'Aperçu : cliquez sur « Se connecter » (identifiants fictifs).'); } };
+  $('#f-login').onsubmit = async (e) => {
+    e.preventDefault(); $('#b-login').disabled = true;
+    try { await API.login($('#em').value.trim(), $('#pw').value); await charger(); }
+    catch (err) { message($('#m-login'), 'err', err.message); }
+    $('#b-login').disabled = false;
+  };
+  $('#b-signup').onclick = async () => {
+    const em = $('#em').value.trim(), pw = $('#pw').value;
+    if (!em || pw.length < 8) return message($('#m-login'), 'err', 'Saisissez votre e-mail et un mot de passe de 8 caractères au moins.');
+    try { await API.signup(em, pw); message($('#m-login'), 'ok', "Accès créé. Si un e-mail de confirmation arrive, validez-le, puis connectez-vous."); }
+    catch (err) { message($('#m-login'), 'err', err.message); }
+  };
+  $('#b-logout').onclick = () => { API.logout(); location.reload(); };
+  $('#b-refresh').onclick = () => charger();
+  $$('#tabs button').forEach(b => b.onclick = () => {
+    $$('#tabs button').forEach(x => x.classList.toggle('actif', x === b));
+    $$('section[data-p]').forEach(s => s.classList.toggle('cache', s.dataset.p !== b.dataset.t));
+  });
+
+  // ---------------------------------------------------------- calculs
+  const rangs = (liste, cle) => { // rang « olympique » : ex æquo = même rang
+    const v = liste.filter(x => x[cle] !== null && x[cle] !== undefined).sort((a, b) => b[cle] - a[cle]);
+    const out = new Map(); v.forEach((x, i) => out.set(x.id, i > 0 && v[i - 1][cle] === x[cle] ? out.get(v[i - 1].id) : i + 1)); return out;
+  };
+  const moyenne = (a) => { const v = a.filter(x => x !== null && x !== undefined && !isNaN(x)); return v.length ? v.reduce((s, x) => s + Number(x), 0) / v.length : null; };
+  function calculer(d) {
+    const jours = [...new Set(d.quizzes.map(q => q.jour))].sort((a, b) => a - b);
+    const qJour = Object.fromEntries(d.quizzes.map(q => [q.id, q.jour]));
+    // journées déjà évaluées (au moins une réponse) : un absent y prend 0 ; les journées à venir ne comptent pas encore
+    const tenus = jours.filter(j => d.attempts.some(a => qJour[a.quiz_id] === j));
+    const avecFinal = d.diagnostics.some(x => x.phase === 'post');
+    const lignes = d.participants.map(p => {
+      const at = d.attempts.filter(a => a.participant_id === p.id);
+      const notesJour = {}; jours.forEach(j => { notesJour[j] = moyenne(at.filter(a => qJour[a.quiz_id] === j).map(a => Number(a.note20))); });
+      const pre = d.diagnostics.find(x => x.participant_id === p.id && x.phase === 'pre');
+      const post = d.diagnostics.find(x => x.participant_id === p.id && x.phase === 'post');
+      const moyQuiz = tenus.length ? tenus.reduce((s, j) => s + (notesJour[j] ?? 0), 0) / tenus.length : null;
+      const brut = avecFinal ? 0.8 * (moyQuiz ?? 0) + 0.2 * (post ? Number(post.note20) : 0) : moyQuiz;
+      const finale = (at.length || post) && brut !== null ? Math.round(brut * 10) / 10 : null;
+      return { id: p.id, p, notesJour, moyQuiz: at.length ? moyQuiz : null, pre, post, finale, prog: pre && post ? Number(post.note20) - Number(pre.note20) : null, nbQuiz: at.length };
+    });
+    const rg = rangs(lignes, 'finale'); lignes.forEach(l => (l.rang = rg.get(l.id) ?? null));
+    const rj = {}; jours.forEach(j => { lignes.forEach(l => (l['_j' + j] = l.notesJour[j])); rj[j] = rangs(lignes, '_j' + j); });
+    return { jours, lignes, rj };
+  }
+
+  // ---------------------------------------------------------- rendu : tableau de bord
+  const barres = (items, total, cls = '') => `<div class="barres">${items.map(([lib, n, aff]) => `<div class="barre"><span>${esc(lib)}</span><div class="piste"><div class="rempli ${cls}" style="width:${total ? Math.round(100 * n / total) : 0}%"></div></div><span class="n">${aff ?? n}</span></div>`).join('')}</div>`;
+  const compter = (vals, ordre) => { const m = new Map(); (ordre || []).forEach(o => m.set(o, 0)); vals.forEach(v => m.set(v, (m.get(v) || 0) + 1)); return [...m.entries()].filter(([k]) => k); };
+  function bord() {
+    const { lignes } = R; const n = D.participants.length;
+    const pres = D.diagnostics.filter(x => x.phase === 'pre'), posts = D.diagnostics.filter(x => x.phase === 'post');
+    const prog = moyenne(lignes.map(l => l.prog));
+    const niveaux = compter(pres.map(x => x.niveau), ['Débutant', 'Initié', 'Intermédiaire', 'Avancé']);
+    const profil = (k) => pres.flatMap(x => { const v = x.profil?.[k]; return Array.isArray(v) ? v : v ? [v] : []; });
+    const pf = (id) => C.profil.find(x => x.id === id);
+    const parQuiz = D.quizzes.map(z => { const a = D.attempts.filter(x => x.quiz_id === z.id); return { z, n: a.length, m: moyenne(a.map(x => Number(x.note20))) }; });
+    const mentions = compter(lignes.filter(l => l.finale !== null).map(l => mention(l.finale)), C.bareme.mentions.map(m => m.mention).reverse());
+    const ia = moyenne(pres.map(x => x.score_ia)), ag = moyenne(pres.map(x => x.score_agentique));
+    sec('bord').innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><div class="v">${n}</div><div class="l">Inscrits</div></div>
+        <div class="kpi"><div class="v">${pres.length}</div><div class="l">Diagnostics initiaux (${n ? Math.round(100 * pres.length / n) : 0} %)</div></div>
+        <div class="kpi"><div class="v">${fmt(moyenne(pres.map(x => Number(x.note20))))}</div><div class="l">Moyenne test initial /20</div></div>
+        <div class="kpi"><div class="v">${posts.length ? fmt(moyenne(posts.map(x => Number(x.note20)))) : '—'}</div><div class="l">Moyenne test final /20 (${posts.length})</div></div>
+        <div class="kpi"><div class="v">${prog === null ? '—' : (prog >= 0 ? '+' : '') + fmt(prog)}</div><div class="l">Progression moyenne</div></div>
+        <div class="kpi"><div class="v">${fmt(moyenne(D.attempts.map(x => Number(x.note20))))}</div><div class="l">Moyenne de tous les quiz /20</div></div>
+      </div>
+      <div class="deux" style="margin-top:16px">
+        <div class="carte"><h3>Niveaux au diagnostic initial</h3>${pres.length ? barres(niveaux.map(([k, v]) => [k, v]), pres.length) : '<p class="sous">Pas encore de réponses.</p>'}</div>
+        <div class="carte"><h3>Connaissances et auto-évaluation</h3>${pres.length ? barres([
+            ['Test IA générale', ia * 10, fmt(ia) + '/10'], ['Test IA agentique', ag * 20, fmt(ag) + '/5'],
+            ['Auto-éval. IA générale', moyenne(pres.map(x => x.autoeval_ia)) * 20, fmt(moyenne(pres.map(x => x.autoeval_ia))) + '/5'],
+            ['Auto-éval. agentique', moyenne(pres.map(x => x.autoeval_agentique)) * 20, fmt(moyenne(pres.map(x => x.autoeval_agentique))) + '/5']], 100, 'or') : '<p class="sous">Pas encore de réponses.</p>'}</div>
+        <div class="carte"><h3>Participation et moyenne par quiz</h3>${barres(parQuiz.map(x => [`Jour ${x.z.jour}, ${x.n}/${n} participants`, x.m ?? 0, x.m === null ? '—' : fmt(x.m) + '/20']), 20)}</div>
+        <div class="carte"><h3>Mentions (note générale actuelle)</h3>${mentions.length ? barres(mentions, lignes.filter(l => l.finale !== null).length) : '<p class="sous">Pas encore de notes.</p>'}</div>
+        <div class="carte"><h3>Structures</h3>${barres(compter(D.participants.map(p => p.structure || 'Non précisé')).sort((a, b) => b[1] - a[1]), n)}</div>
+        <div class="carte"><h3>Usage de l'IA aujourd'hui</h3>${pres.length ? barres(compter(profil('frequence_ia'), pf('frequence_ia').options), pres.length) : '<p class="sous">Pas encore de réponses.</p>'}</div>
+        <div class="carte"><h3>Outils déjà utilisés</h3>${pres.length ? barres(compter(profil('outils')).sort((a, b) => b[1] - a[1]), pres.length) : '<p class="sous">Pas encore de réponses.</p>'}</div>
+        <div class="carte"><h3>Tâches à accélérer en priorité</h3>${pres.length ? barres(compter(profil('taches')).sort((a, b) => b[1] - a[1]), pres.length) : '<p class="sous">Pas encore de réponses.</p>'}</div>
+      </div>`;
+  }
+
+  // ---------------------------------------------------------- classement
+  const rangHTML = (r) => r ? `<span class="rang r${r <= 3 ? r : ''}">${r}</span>` : '—';
+  function classement() {
+    const { jours, lignes, rj } = R;
+    let rows, entete;
+    if (vueClass === 'gen') {
+      rows = lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9) || a.p.nom.localeCompare(b.p.nom));
+      entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th>${jours.map(j => `<th class="num">J${j}</th>`).join('')}<th class="num">Moy. quiz</th><th class="num">Test initial</th><th class="num">Test final</th><th class="num">Progression</th><th class="num">Note finale</th><th>Mention</th></tr>`;
+      rows = rows.map(l => `<tr><td>${rangHTML(l.rang)}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td>
+        ${jours.map(j => `<td class="num">${fmt(l.notesJour[j])}</td>`).join('')}<td class="num">${fmt(l.moyQuiz)}</td>
+        <td class="num">${l.pre ? fmt(l.pre.note20) + ' (' + esc(l.pre.niveau) + ')' : '—'}</td><td class="num">${l.post ? fmt(l.post.note20) : '—'}</td>
+        <td class="num">${l.prog === null ? '—' : (l.prog >= 0 ? '+' : '') + fmt(l.prog)}</td><td class="num"><b>${fmt(l.finale)}</b></td><td>${esc(mention(l.finale))}</td></tr>`).join('');
+    } else {
+      const j = Number(vueClass), r = rj[j];
+      rows = lignes.filter(l => l.notesJour[j] !== null).sort((a, b) => r.get(a.id) - r.get(b.id));
+      entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th><th>Structure</th><th class="num">Note du jour /20</th><th>Mention</th></tr>`;
+      rows = rows.map(l => `<tr><td>${rangHTML(r.get(l.id))}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td class="num"><b>${fmt(l.notesJour[j])}</b></td><td>${esc(mention(l.notesJour[j]))}</td></tr>`).join('');
+    }
+    sec('class').innerHTML = `<div class="actions" style="margin:0 0 14px">${[['gen', 'Classement général'], ...jours.map(j => [String(j), 'Jour ' + j])].map(([k, t]) => `<button class="btn petit ${vueClass === k ? '' : 'sec'}" data-v="${k}">${t}</button>`).join('')}</div>
+      <div class="table-wrap"><table><thead>${entete}</thead><tbody>${rows || '<tr><td colspan="12" class="sous">Aucune note pour le moment.</td></tr>'}</tbody></table></div>
+      <p class="sous" style="margin-top:var(--space-sm)">${esc(C.bareme.note_finale)} Mentions : ${C.bareme.mentions.map(m => `${m.mention} ≥ ${m.min}`).join(', ')}.</p>`;
+    $$('[data-v]', sec('class')).forEach(b => b.onclick = () => { vueClass = b.dataset.v; classement(); });
+  }
+
+  // ---------------------------------------------------------- réussite par question
+  function questions() {
+    const blocs = [{ titre: 'Test initial (diagnostic)', qs: D.questions.filter(q => q.bloc === 'test'), rep: D.diagnostics.filter(x => x.phase === 'pre') },
+      { titre: 'Test final', qs: D.questions.filter(q => q.bloc === 'test'), rep: D.diagnostics.filter(x => x.phase === 'post') },
+      ...D.quizzes.map(z => ({ titre: z.titre, qs: D.questions.filter(q => q.quiz_id === z.id), rep: D.attempts.filter(a => a.quiz_id === z.id) }))];
+    sec('quest').innerHTML = blocs.map(b => `<div class="bloc-q"><h3>${esc(b.titre)} <span class="badge">${b.rep.length} réponse(s)</span></h3>
+      ${b.rep.length ? `<div class="barres">${b.qs.map((q, i) => { const ok = b.rep.filter(r => r.details?.[q.id]).length; const pct = Math.round(100 * ok / b.rep.length);
+        return `<div class="barre" title="${esc(q.label)}"><span>${i + 1}. ${esc(q.label.length > 48 ? q.label.slice(0, 46) + '…' : q.label)}</span><div class="piste"><div class="rempli ${pct < 50 ? 'rouge' : pct < 70 ? 'or' : ''}" style="width:${pct}%"></div></div><span class="n">${pct} %</span></div>`; }).join('')}</div>` : '<p class="sous">Pas encore de réponses.</p>'}</div>`).join('');
+  }
+
+  // ---------------------------------------------------------- participants
+  function participants() {
+    const f = filtre.toLowerCase();
+    const liste = R.lignes.filter(l => !f || [l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.code].join(' ').toLowerCase().includes(f));
+    sec('part').innerHTML = `<div class="champ" style="max-width:360px"><input type="text" id="filtre" placeholder="Rechercher (nom, structure, code…)" value="${esc(filtre)}"></div>
+      <div class="table-wrap"><table><thead><tr><th>Code</th><th>Nom</th><th>Prénom</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
+      <tbody>${liste.map(l => `<tr><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
+        <td>${esc(l.p.email || '')}</td><td>${esc(l.p.telephone || '')}</td><td>${l.pre ? esc(l.pre.niveau) : '—'}</td><td class="num">${l.nbQuiz}</td><td>${new Date(l.p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
+        <td><button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="12" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
+      <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses.</p>`;
+    const inp = $('#filtre'); inp.oninput = () => { filtre = inp.value; participants(); const i2 = $('#filtre'); i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); };
+    $$('[data-del]', sec('part')).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
+      try { await API.deleteParticipant(b.dataset.del); await charger(); } catch (e) { alert(e.message); }
+    });
+  }
+
+  // ---------------------------------------------------------- pilotage
+  function pilotage() {
+    const s = D.settings; const bool = (v) => v === true || v === 'true';
+    const inter = (k, lib, aide) => `<div class="interrupteur"><div><b>${lib}</b><div class="sous" style="margin:0;font-size:14px">${aide}</div></div>
+      <button class="btn petit ${bool(s[k]) ? '' : 'sec'}" data-set="${k}">${bool(s[k]) ? 'Ouvert' : 'Fermé'}</button></div>`;
+    sec('pilot').innerHTML = `<div class="deux">
+      <div class="carte"><h3>Questionnaires</h3>
+        ${inter('inscriptions_ouvertes', 'Inscriptions', 'Formulaire d\'inscription accessible.')}
+        ${inter('diag_pre_ouvert', 'Diagnostic initial', 'Profil, auto-évaluation et test de départ.')}
+        ${inter('diag_post_ouvert', 'Test final', 'À ouvrir le dernier jour pour mesurer la progression.')}
+        ${inter('afficher_corrige', 'Corrigé après chaque quiz', 'Bonne réponse et explication visibles à l\'envoi.')}
+      </div>
+      <div class="carte"><h3>Quiz de fin de séance</h3>
+        ${D.quizzes.map(z => `<div class="interrupteur"><div><b>${esc(z.titre)}</b><div class="sous" style="margin:0;font-size:14px">${D.attempts.filter(a => a.quiz_id === z.id).length} réponse(s)</div></div>
+          <button class="btn petit ${z.ouvert ? '' : 'sec'}" data-quiz="${z.id}" data-o="${z.ouvert ? 1 : 0}">${z.ouvert ? 'Ouvert' : 'Fermé'}</button></div>`).join('')}
+      </div>
+      <div class="carte"><h3>Salle de visio</h3>
+        <div class="champ"><label for="salle">Nom de la salle Jitsi</label><input type="text" id="salle" value="${esc(typeof s.visio_salle === 'string' ? s.visio_salle : '')}"></div>
+        <button class="btn petit" id="b-salle">Enregistrer</button>
+        <p class="sous" style="font-size:14px">Lien : meet.jit.si/<span id="apercu-salle"></span>. Un nom long et unique évite que des inconnus entrent par hasard.</p>
+      </div></div>`;
+    $('#apercu-salle').textContent = $('#salle').value;
+    $$('[data-set]', sec('pilot')).forEach(b => b.onclick = async () => { b.disabled = true; try { await API.setSetting(b.dataset.set, !bool(s[b.dataset.set])); await charger(); } catch (e) { alert(e.message); b.disabled = false; } });
+    $$('[data-quiz]', sec('pilot')).forEach(b => b.onclick = async () => { b.disabled = true; try { await API.setQuizOpen(b.dataset.quiz, b.dataset.o !== '1'); await charger(); } catch (e) { alert(e.message); b.disabled = false; } });
+    $('#b-salle').onclick = async () => { const v = $('#salle').value.trim().replace(/\s+/g, '-'); if (!v) return; try { await API.setSetting('visio_salle', v); await charger(); } catch (e) { alert(e.message); } };
+  }
+
+  // ---------------------------------------------------------- documents
+  function documents() {
+    const jours = C.formation.jours;
+    sec('docs').innerHTML = `<div class="deux"><form class="carte" id="f-doc"><h3>Ajouter un document</h3>
+        <div class="champ"><label for="d-titre">Titre</label><input type="text" id="d-titre" required maxlength="140"></div>
+        <div class="champ"><label for="d-desc">Description <span class="opt">(facultatif)</span></label><input type="text" id="d-desc" maxlength="240"></div>
+        <div class="champ"><label for="d-jour">Journée</label><select id="d-jour"><option value="">Général</option>${jours.map(j => `<option value="${j.jour}">Jour ${j.jour} : ${esc(j.titre)}</option>`).join('')}</select></div>
+        <div class="champ"><label for="d-fichier">Fichier</label><input type="file" id="d-fichier"></div>
+        <div class="champ"><label for="d-url">… ou lien <span class="opt">(Drive, YouTube, site)</span></label><input type="text" id="d-url" placeholder="https://"></div>
+        <div id="m-doc"></div><button class="btn" id="b-doc">Publier pour les participants</button></form>
+      <div><h3>Documents publiés (${D.ressources.length})</h3>${D.ressources.map(r => `<div class="doc"><div class="ico">${r.type === 'lien' ? 'Lien' : 'Fichier'}</div><div><div class="t">${esc(r.titre)}</div><div class="d">${r.jour ? 'Jour ' + r.jour : 'Général'}${r.description ? ', ' + esc(r.description) : ''}</div></div>
+        <button class="btn petit danger" data-rdel="${r.id}">Retirer</button></div>`).join('') || '<div class="vide">Aucun document.</div>'}</div></div>`;
+    $('#f-doc').onsubmit = async (e) => {
+      e.preventDefault();
+      const titre = $('#d-titre').value.trim(), file = $('#d-fichier').files[0], url = $('#d-url').value.trim();
+      if (!titre) return message($('#m-doc'), 'err', 'Donnez un titre au document.');
+      if (!file && !/^https?:\/\//i.test(url)) return message($('#m-doc'), 'err', 'Choisissez un fichier ou collez un lien commençant par https://');
+      if (file && file.size > 45 * 1024 * 1024) return message($('#m-doc'), 'err', 'Fichier trop lourd (45 Mo au plus avec l\'offre gratuite). Utilisez plutôt un lien Drive.');
+      $('#b-doc').disabled = true; message($('#m-doc'), 'info', 'Envoi en cours…');
+      try {
+        let r = { titre, description: $('#d-desc').value.trim() || null, jour: $('#d-jour').value ? Number($('#d-jour').value) : null, type: 'lien', url, storage_path: null };
+        if (file) { const up = await API.uploadFile(file); r = { ...r, type: 'fichier', url: up.url, storage_path: up.path }; }
+        await API.addRessource(r); await charger();
+      } catch (err) { message($('#m-doc'), 'err', err.message); $('#b-doc').disabled = false; }
+    };
+    $$('[data-rdel]', sec('docs')).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
+      try { await API.deleteRessource(D.ressources.find(r => r.id === b.dataset.rdel)); await charger(); } catch (e) { alert(e.message); }
+    });
+  }
+
+  // ---------------------------------------------------------- exports CSV
+  const csv = (nom, lignes) => {
+    const txt = '\ufeff' + lignes.map(l => l.map(v => { const s = v === null || v === undefined ? '' : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = nom; a.click();
+  };
+  const n2 = (x) => x === null || x === undefined ? '' : String(Math.round(x * 10) / 10).replace('.', ',');
+  $('#b-csv').onclick = () => csv('classement-formation-phi-ia.csv', [
+    ['Rang', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', ...R.jours.map(j => 'Note J' + j), 'Moyenne quiz', 'Test initial', 'Niveau initial', 'Test final', 'Progression', 'Note finale', 'Mention'],
+    ...R.lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9)).map(l => [l.rang ?? '', l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, ...R.jours.map(j => n2(l.notesJour[j])), n2(l.moyQuiz), n2(l.pre?.note20), l.pre?.niveau, n2(l.post?.note20), n2(l.prog), n2(l.finale), l.finale === null ? '' : mention(l.finale)])]);
+  $('#b-csv2').onclick = () => csv('participants-formation-phi-ia.csv', [
+    ['Code', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', 'E-mail', 'Téléphone', 'Inscription', ...C.profil.map(p => p.label), 'Auto-éval. IA /5', 'Auto-éval. agentique /5', 'Test IA /10', 'Test agentique /5'],
+    ...R.lignes.map(l => [l.p.code, l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.email, l.p.telephone, new Date(l.p.created_at).toLocaleString('fr-FR'),
+      ...C.profil.map(p => { const v = l.pre?.profil?.[p.id]; return Array.isArray(v) ? v.join(', ') : v; }), n2(l.pre?.autoeval_ia), n2(l.pre?.autoeval_agentique), l.pre?.score_ia, l.pre?.score_agentique])]);
+
+  // ---------------------------------------------------------- chargement
+  async function charger() {
+    try { D = await API.adminData(); }
+    catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
+    $('#login').classList.add('cache'); $('#app').classList.remove('cache');
+    R = calculer(D); bord(); classement(); questions(); participants(); pilotage(); documents();
+    $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+  if (API.adminEmail()) charger(); else montrerLogin();
+  setInterval(() => { if (!$('#app').classList.contains('cache') && document.visibilityState === 'visible' && !document.activeElement?.closest('form')) charger(); }, 60000);
+});
+</script>
+</body></html>

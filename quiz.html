@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz · Formation PHI &amp; IA</title>
+<meta name="description" content="Quiz de fin de journée de la formation PHI et IA, avec note immédiate et corrigé."><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:820px">
+  <h2>Quiz de fin de séance</h2>
+  <p class="sous">Le formateur ouvre le quiz à la fin de chaque séance. Une seule tentative ; note et corrigé s’affichent à l’envoi.</p>
+  <div id="zone"></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { C, $, $$, esc, fmt, API, message, demanderCode, bandeauMoi, renderQuestion, lireReponse, mention } = App;
+  const zone = $('#zone');
+
+  const liste = async (me) => {
+    me = await API.whoami(me.code);
+    const cfg = await API.config();
+    const cartes = cfg.quizzes.map(z => {
+      const fait = me.quiz?.[z.id];
+      const etat = fait ? `<span class="badge fait">Fait, ${fmt(fait.note20)}/20</span>` : z.ouvert ? '<span class="badge ouvert">Ouvert</span>' : '<span class="badge ferme">Fermé</span>';
+      const bouton = !fait && z.ouvert ? `<button class="btn petit" data-q="${esc(z.id)}">Commencer</button>` : '';
+      return `<div class="doc"><div class="ico">J${z.jour}</div><div><div class="t">${esc(z.titre)}</div><div class="d">${etat}</div></div>${bouton}</div>`;
+    }).join('');
+    const notes = Object.values(me.quiz || {});
+    const moy = notes.length ? notes.reduce((a, b) => a + Number(b.note20), 0) / notes.length : null;
+    zone.innerHTML = bandeauMoi(me) + (moy !== null ? `<div class="score"><div class="bloc"><div class="val">${fmt(moy)}<small>/20</small></div><div class="lib">Moyenne de vos quiz, mention ${esc(mention(moy))}</div></div></div>` : '') + (cartes || '<div class="vide">Aucun quiz pour le moment.</div>');
+    $$('[data-q]', zone).forEach(b => b.onclick = () => passer(me, b.dataset.q));
+  };
+
+  const affRep = (q, a) => q.type === 'text' ? esc(a[0]) : q.type === 'multi' ? a.map(i => esc(q.options[i])).join(' ; ') : esc(q.options[a]);
+
+  const passer = async (me, id) => {
+    let z; try { z = await API.getQuiz(me.code, id); } catch (e) { return message(zone, 'err', e.message); }
+    zone.innerHTML = bandeauMoi(me) + `<h3>${esc(z.titre)}</h3><form id="f" novalidate>${z.questions.map((q, i) => renderQuestion(q, i + 1, 'q_' + q.id)).join('')}
+      <div id="m"></div><div class="actions"><button class="btn" id="go">Envoyer mes réponses</button><button type="button" class="btn sec" id="ret">Retour</button></div></form>`;
+    window.scrollTo({ top: 0 });
+    $('#ret').onclick = () => liste(me);
+    $('#f').onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.target; const rep = {}; let vides = 0;
+      z.questions.forEach(q => { const r = lireReponse(form, q, 'q_' + q.id); rep[q.id] = r; if (r === null || r === '' || (Array.isArray(r) && !r.length)) vides++; });
+      if (vides && !form.dataset.ok) { form.dataset.ok = '1'; $('#go').textContent = 'Envoyer quand même'; return message($('#m'), 'err', `${vides} question(s) sans réponse. Complétez-les ou cliquez à nouveau pour envoyer.`); }
+      $('#go').disabled = true;
+      try {
+        const r = await API.submitQuiz(me.code, id, rep);
+        $$('input', form).forEach(i => (i.disabled = true));
+        $('.actions', form).remove();
+        form.insertAdjacentHTML('afterbegin', `<div class="score"><div class="bloc"><div class="val">${fmt(r.note20)}<small>/20</small></div><div class="lib">${r.correct} bonne(s) réponse(s) sur ${r.total}, mention ${esc(mention(r.note20))}</div></div></div>`);
+        (r.corrige || []).forEach(c => {
+          const bloc = $(`.question[data-id="${c.id}"]`, form); const q = z.questions.find(x => x.id === c.id);
+          bloc.classList.add(c.correct ? 'juste' : 'faux');
+          const cz = $('.corrige', bloc); cz.classList.remove('cache');
+          $('.enonce', bloc).insertAdjacentHTML('beforeend', c.correct ? ' <span class="tag in etat">Juste</span>' : ' <span class="tag out etat">À revoir</span>');
+          cz.innerHTML = (c.correct ? 'Bonne réponse.' : `Réponse attendue : <b>${affRep(q, c.answer)}</b>`) + (c.explication ? `<br>${esc(c.explication)}` : '');
+        });
+        form.insertAdjacentHTML('beforeend', '<div class="actions"><button type="button" class="btn" id="fin">Voir mes quiz</button></div>');
+        $('#fin').onclick = () => liste(me);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) { message($('#m'), 'err', err.message); $('#go').disabled = false; }
+    };
+  };
+
+  demanderCode(zone, (me) => liste(me).catch(e => message(zone, 'err', e.message)));
+});
+</script>
+</body></html>
