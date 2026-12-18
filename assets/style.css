@@ -282,3 +282,6 @@ details.oubli > summary { cursor: pointer; color: var(--color-brand); font-weigh
 .podium-carte.libre { border-style: dashed; background: transparent; color: var(--color-muted); }
 .podium-carte.libre h3 { color: var(--color-muted); }
 .podium-carte.sans-note .podium-mention { color: var(--color-muted); margin-top: var(--space-xs); }
+
+details.profil.formateur .avatar { background: #ffd36b; }
+details.profil.formateur .avatar::before, details.profil.formateur .avatar::after { background: #6b4b00; }

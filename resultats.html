@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const montrerLogin = () => { $('#login').classList.remove('cache'); $('#app').classList.add('cache'); if (DEMO) { $('#em').value = 'formateur@demo'; $('#pw').value = 'demonstration'; message($('#m-login'), 'info', 'Aperçu : cliquez sur « Se connecter » (identifiants fictifs).'); } };
   $('#f-login').onsubmit = async (e) => {
     e.preventDefault(); $('#b-login').disabled = true;
-    try { await API.login($('#em').value.trim(), $('#pw').value); await charger(); }
+    try { await API.login($('#em').value.trim(), $('#pw').value); App.Moi.code = ''; location.reload(); return; }
     catch (err) { message($('#m-login'), 'err', err.message); }
     $('#b-login').disabled = false;
   };

@@ -27,7 +27,7 @@
   // code participant (gardé dans le navigateur)
   const Moi = {
     get code() { return LS.getItem('phi_code') || ''; },
-    set code(v) { v ? LS.setItem('phi_code', v.toUpperCase().trim()) : LS.removeItem('phi_code'); },
+    set code(v) { if (v) { try { API.logout(); } catch (e) { /* rien */ } LS.setItem('phi_code', v.toUpperCase().trim()); } else LS.removeItem('phi_code'); },
   };
 
   // ------------------------------------------------------------ API Supabase (fetch direct)
@@ -130,8 +130,13 @@
     const formateur = !!API.adminEmail();
     const pages = formateur ? [...PAGES, ['resultats.html', 'Espace formateur']] : PAGES;
     const nav = pages.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
-    const code = Moi.code;
-    const droite = code
+    if (formateur && Moi.code) LS.removeItem('phi_code'); // le formateur ne porte jamais l'identité d'un participant
+    const code = formateur ? '' : Moi.code;
+    const droite = formateur
+      ? `<details class="profil formateur"><summary aria-label="Profil formateur"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">Formateur</span></summary>
+          <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Formateur</b><span>${esc(API.adminEmail())}</span></p>
+          <a href="resultats.html">Espace formateur</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
+      : code
       ? `<details class="profil"><summary aria-label="Mon profil"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">${esc(code)}</span></summary>
           <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Participant</b><span>Code personnel : <b>${esc(code)}</b></span></p>
           <a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
@@ -140,6 +145,10 @@
     head.innerHTML = `<div class="wrap"><a class="brand" href="index.html">Formation PHI et IA<small>${esc(C.formation?.lieu || '')}, ${esc(C.formation?.dates || '')}</small></a>
       <button class="burger" aria-label="Ouvrir le menu" aria-expanded="false">Menu</button><nav class="menu" aria-label="Pages du site">${nav}${droite}</nav></div>`;
     document.body.prepend(head);
+    if (formateur) {
+      $('.deconnexion', head).onclick = () => { API.logout(); location.href = 'index.html'; };
+      document.addEventListener('click', (e) => { const d = $('details.profil', head); if (d && !d.contains(e.target)) d.open = false; });
+    }
     if (code) {
       $('.deconnexion', head).onclick = () => { Moi.code = ''; location.href = 'index.html'; };
       document.addEventListener('click', (e) => { const d = $('details.profil', head); if (d && !d.contains(e.target)) d.open = false; });
