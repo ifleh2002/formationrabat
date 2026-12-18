@@ -91,11 +91,12 @@
     },
     logout() { SS.removeItem('phi_admin'); },
     async adminData() {
-      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes] = await Promise.all([
+      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest] = await Promise.all([
         this.select('participants', 'select=*&order=created_at'), this.select('diagnostics'), this.select('quiz_attempts'),
         this.select('quizzes', 'select=*&order=jour,ordre'), this.select('questions', 'select=*&order=ordre'),
-        this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at'), this.select('groupes', 'select=*&order=ordre,nom')]);
-      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes };
+        this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at'), this.select('groupes', 'select=*&order=ordre,nom'),
+        this.select('messages', 'select=*&order=created_at.desc').catch(() => null), this.select('message_dest', 'select=message_id,participant_id,lu_at,email_statut').catch(() => [])]);
+      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest };
     },
     setQuizOpen(id, ouvert) { return this._req(`/rest/v1/quizzes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ouvert }) }); },
     setSetting(key, value) { return this._req('/rest/v1/settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, value }) }); },
@@ -125,6 +126,30 @@
     renameGroupe(id, nom) { return this._req(`/rest/v1/groupes?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ nom }) }); },
     deleteGroupe(id) { return this._req(`/rest/v1/groupes?id=eq.${id}`, { method: 'DELETE' }); },
     setGroupe(pid, gid) { return this._req(`/rest/v1/participants?id=eq.${pid}`, { method: 'PATCH', body: JSON.stringify({ groupe_id: gid || null }) }); },
+    // ---- messagerie
+    async envoyerMessage(m) {
+      let fichier_path = null, fichier_nom = null;
+      if (m.file) {
+        const safe = m.file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_');
+        fichier_path = `${crypto.randomUUID()}/${safe}`; fichier_nom = m.file.name;
+        await this._req(`/storage/v1/object/messages/${fichier_path}`, { method: 'POST', headers: { 'Content-Type': m.file.type || 'application/octet-stream' }, body: m.file });
+      }
+      const [msg] = await this._req('/rest/v1/messages', { method: 'POST', headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ sujet: m.sujet, corps: m.corps, fichier_path, fichier_nom, sur_site: m.sur_site, par_email: m.par_email, cible: m.cible }) });
+      await this._req('/rest/v1/message_dest', { method: 'POST', body: JSON.stringify(m.ids.map((id) => ({ message_id: msg.id, participant_id: id }))) });
+      return msg;
+    },
+    envoyerEmails(message_id) { return this._req('/functions/v1/envoyer-message', { method: 'POST', body: JSON.stringify({ message_id }) }); },
+    async deleteMessage(m) {
+      if (m.fichier_path) await this._req(`/storage/v1/object/messages/${m.fichier_path}`, { method: 'DELETE' }).catch(() => {});
+      return this._req(`/rest/v1/messages?id=eq.${m.id}`, { method: 'DELETE' });
+    },
+    mesMessages(code) { return this.rpc('mes_messages', { p_code: code }); },
+    messageLu(code, id) { return this.rpc('message_lu', { p_code: code, p_id: id }); },
+    async lienPieceJointe(path) {
+      const r = await this._req(`/storage/v1/object/sign/messages/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', body: JSON.stringify({ expiresIn: 21600 }) });
+      return this.url + '/storage/v1' + (r.signedURL || r.signedUrl);
+    },
     setPhoto(id, photo) { return this._req(`/rest/v1/participants?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ photo: photo || null }) }); },
   };
 
@@ -133,7 +158,7 @@
   // ------------------------------------------------------------ mise en page commune
   const PAGES = [
     ['index.html', 'Accueil'], ['diagnostic.html', 'Diagnostic'],
-    ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['visio.html', 'Visio'],
+    ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
   ];
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');
@@ -163,6 +188,10 @@
     if (code) {
       $('.deconnexion', head).onclick = () => { Moi.code = ''; location.href = 'index.html'; };
       document.addEventListener('click', (e) => { const d = $('details.profil', head); if (d && !d.contains(e.target)) d.open = false; });
+      API.mesMessages(code).then((l) => {
+        const n = (l || []).filter((m) => !m.lu).length; const a = $('nav.menu a[href="messages.html"]', head);
+        if (n && a) a.insertAdjacentHTML('beforeend', ` <span class="pastille" aria-label="${n} message(s) non lu(s)">${n}</span>`);
+      }).catch(() => {});
       API.whoami(code).then((me) => {
         if (!me) { Moi.code = ''; return location.reload(); }
         $$('.nom-profil', head).forEach((x) => (x.textContent = prenom(me.prenom)));

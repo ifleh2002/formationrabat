@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Messages · Formation PHI &amp; IA</title>
+<meta name="description" content="Messages du formateur aux participants de la formation PHI et IA.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:820px">
+  <h2>Messages du formateur</h2>
+  <p class="sous">Consignes, rappels et fichiers envoyés par le formateur.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, $$, esc, API, Moi, message, demanderCode } = App;
+  const date = (d) => new Date(d).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  demanderCode($('#zone'), async (me) => {
+    try {
+      const liste = await API.mesMessages(Moi.code);
+      if (!liste.length) return ($('#zone').innerHTML = '<div class="vide">Aucun message pour le moment.</div>');
+      $('#zone').innerHTML = liste.map(m => `<details class="message ${m.lu ? '' : 'non-lu'}" data-id="${m.id}">
+        <summary><span class="m-sujet">${m.lu ? '' : '<span class="pastille">nouveau</span> '}${esc(m.sujet)}</span><span class="m-date">${esc(date(m.date))}</span></summary>
+        <div class="m-corps">${esc(m.corps)}</div>
+        ${m.fichier_path ? `<div class="m-fichier"><button class="btn petit sec" data-pj="${esc(m.fichier_path)}">Télécharger ${esc(m.fichier_nom || 'la pièce jointe')}</button></div>` : ''}</details>`).join('');
+      $$('details.message').forEach(d => d.addEventListener('toggle', async () => {
+        if (!d.open || !d.classList.contains('non-lu')) return;
+        d.classList.remove('non-lu'); $('.pastille', d)?.remove();
+        try { await API.messageLu(Moi.code, d.dataset.id); const p = $('nav.menu a[href="messages.html"] .pastille'); if (p) { const n = Number(p.textContent) - 1; n > 0 ? (p.textContent = n) : p.remove(); } } catch (e) { /* rien */ }
+      }));
+      $$('[data-pj]').forEach(b => b.onclick = async () => {
+        const w = window.open('', '_blank');
+        try { const u = await API.lienPieceJointe(b.dataset.pj); if (w) w.location = u; else location.href = u; }
+        catch (e) { if (w) w.close(); alert(e.message); }
+      });
+    } catch (e) { message($('#zone'), 'err', e.message); }
+  });
+});
+</script>
+</body></html>

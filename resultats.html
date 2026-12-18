@@ -31,7 +31,7 @@
     </div>
     <div class="onglets" id="tabs">
       <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Quiz et diagnostic</button><button data-t="fiche">Fiche participant</button>
-      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
+      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
     </div>
     <section data-p="bord"></section>
     <section data-p="class" class="cache"></section>
@@ -39,6 +39,7 @@
 <section data-p="fiche" class="cache"></section>
     <section data-p="part" class="cache"></section>
     <section data-p="grp" class="cache"></section>
+    <section data-p="msg" class="cache"></section>
     <section data-p="pilot" class="cache"></section>
     <section data-p="docs" class="cache"></section>
   </div>
@@ -333,6 +334,70 @@ document.addEventListener('DOMContentLoaded', () => {
     brancherChoixGroupe(sec('grp'));
   }
 
+  // ---------------------------------------------------------- messagerie
+  let msgCible = 'tous', msgChoix = new Set();
+  function messagerie() {
+    if (D.messages === null) { sec('msg').innerHTML = '<p class="msg info">La messagerie sera disponible dès que le script <b>migration-messages.sql</b> aura été lancé dans Supabase.</p>'; return; }
+    const parts = D.participants.slice().sort((a, b) => a.nom.localeCompare(b.nom));
+    const destsDe = (id) => D.messageDest.filter(d => d.message_id === id);
+    const nomP = (id) => { const p = D.participants.find(x => x.id === id); return p ? `${App.prenom(p.prenom)} ${p.nom}` : '?'; };
+    const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+    sec('msg').innerHTML = `<div class="deux"><form class="carte" id="f-msg" novalidate><h3>Nouveau message</h3>
+        <div class="champ"><span class="lbl">Destinataires</span>
+          <label class="case"><input type="radio" name="cible" value="tous" ${msgCible === 'tous' ? 'checked' : ''}> <span>Tous les inscrits (${parts.length})</span></label>
+          ${D.groupes.length ? `<label class="case"><input type="radio" name="cible" value="groupe" ${msgCible === 'groupe' ? 'checked' : ''}> <span>Un groupe</span> <select id="m-groupe" style="width:auto;min-height:34px;padding:4px 8px">${D.groupes.map(g => `<option value="${g.id}">${esc(g.nom)} (${D.participants.filter(p => p.groupe_id === g.id).length})</option>`).join('')}</select></label>` : ''}
+          <label class="case"><input type="radio" name="cible" value="choix" ${msgCible === 'choix' ? 'checked' : ''}> <span>Certains inscrits</span></label>
+          <div class="choix-dest ${msgCible === 'choix' ? '' : 'cache'}">${parts.map(p => `<label class="case"><input type="checkbox" data-dest="${p.id}" ${msgChoix.has(p.id) ? 'checked' : ''}> <span>${esc(p.nom)} ${esc(App.prenom(p.prenom))}${p.email ? '' : ' <small class="sous">(sans e-mail)</small>'}</span></label>`).join('') || '<p class="sous">Aucun inscrit.</p>'}</div></div>
+        <div class="champ"><label for="m-sujet">Objet</label><input type="text" id="m-sujet" maxlength="200" required></div>
+        <div class="champ"><label for="m-corps">Message</label><textarea id="m-corps" rows="7" maxlength="20000"></textarea></div>
+        <div class="champ"><label for="m-fichier">Fichier joint <span class="opt">(facultatif, 20 Mo au plus)</span></label><input type="file" id="m-fichier"></div>
+        <div class="champ"><span class="lbl">Envoyer</span>
+          <label class="case"><input type="checkbox" id="m-site" checked> <span>Sur le site (page « Messages » du participant)</span></label>
+          <label class="case"><input type="checkbox" id="m-mail"> <span>Par e-mail (depuis votre Gmail, avec le fichier en pièce jointe)</span></label></div>
+        <div id="m-res"></div><button class="btn" id="m-go">Envoyer</button></form>
+      <div><h3>Messages envoyés (${D.messages.length})</h3>${D.messages.map(m => { const ds = destsDe(m.id), lus = ds.filter(d => d.lu_at).length;
+          const ok = ds.filter(d => d.email_statut === 'envoye').length, ko = ds.filter(d => d.email_statut === 'echec').length, sans = ds.filter(d => d.email_statut === 'sans_email').length;
+          return `<details class="message envoye"><summary><span class="m-sujet">${esc(m.sujet)}</span><span class="m-date">${esc(date(m.created_at))}</span></summary>
+            <p class="sous" style="margin:6px 0">À : ${esc(m.cible || ds.length + ' inscrit(s)')}. ${m.sur_site ? `Sur le site : lu par ${lus}/${ds.length}.` : ''} ${m.par_email ? `E-mail : ${ok} envoyé(s)${ko ? `, ${ko} échec(s)` : ''}${sans ? `, ${sans} sans adresse` : ''}.` : ''}</p>
+            <div class="m-corps">${esc(m.corps)}</div>${m.fichier_nom ? `<p class="sous">Pièce jointe : ${esc(m.fichier_nom)}</p>` : ''}
+            ${m.sur_site ? `<p class="sous" style="font-size:var(--text-xs)">Non lu : ${ds.filter(d => !d.lu_at).map(d => esc(nomP(d.participant_id))).join(', ') || 'personne'}</p>` : ''}
+            <div class="actions">${m.par_email && (ko || ok + sans < ds.length) ? `<button class="btn petit sec" data-renv="${m.id}">Renvoyer les e-mails non partis</button>` : ''}<button class="btn petit danger" data-mdel="${m.id}">Supprimer</button></div></details>`; }).join('') || '<div class="vide">Aucun message envoyé.</div>'}</div></div>`;
+    const majCible = () => { msgCible = $('input[name="cible"]:checked', sec('msg')).value; $('.choix-dest', sec('msg')).classList.toggle('cache', msgCible !== 'choix'); };
+    $$('input[name="cible"]', sec('msg')).forEach(r => r.onchange = majCible);
+    $$('[data-dest]', sec('msg')).forEach(c => c.onchange = () => { c.checked ? msgChoix.add(c.dataset.dest) : msgChoix.delete(c.dataset.dest); });
+    const mails = async (id, zone) => {
+      try { const r = await API.envoyerEmails(id); return `E-mails : ${r.envoyes} envoyé(s)${r.echecs ? `, ${r.echecs} échec(s)` : ''}${r.sans_email ? `, ${r.sans_email} inscrit(s) sans adresse` : ''}.`; }
+      catch (e) { return /pas encore configuré/.test(e.message) ? "Les e-mails ne sont pas partis : l'envoi Gmail n'est pas encore configuré (secrets GMAIL_USER et GMAIL_APP_PASSWORD dans Supabase)." : 'E-mails non envoyés : ' + e.message; }
+    };
+    $('#f-msg').onsubmit = async (e) => {
+      e.preventDefault();
+      const sujet = $('#m-sujet').value.trim(), corps = $('#m-corps').value.trim(), file = $('#m-fichier').files[0];
+      const sur_site = $('#m-site').checked, par_email = $('#m-mail').checked;
+      let ids = [], cible = '';
+      if (msgCible === 'tous') { ids = parts.map(p => p.id); cible = 'Tous les inscrits'; }
+      else if (msgCible === 'groupe') { const g = $('#m-groupe').value; ids = parts.filter(p => p.groupe_id === g).map(p => p.id); cible = nomGroupe(g); }
+      else { ids = [...msgChoix].filter(id => parts.some(p => p.id === id)); cible = ids.length === 1 ? nomP(ids[0]) : `${ids.length} inscrits choisis`; }
+      if (!ids.length) return message($('#m-res'), 'err', 'Aucun destinataire.');
+      if (!sujet) return message($('#m-res'), 'err', "Indiquez l'objet du message.");
+      if (!corps && !file) return message($('#m-res'), 'err', 'Écrivez un message ou joignez un fichier.');
+      if (!sur_site && !par_email) return message($('#m-res'), 'err', 'Cochez « Sur le site », « Par e-mail » ou les deux.');
+      if (file && file.size > 20 * 1024 * 1024) return message($('#m-res'), 'err', 'Fichier trop lourd (20 Mo au plus).');
+      $('#m-go').disabled = true; message($('#m-res'), 'info', 'Envoi en cours…');
+      try {
+        const m = await API.envoyerMessage({ sujet, corps, file, sur_site, par_email, cible, ids });
+        const txt = par_email ? await mails(m.id) : '';
+        msgChoix = new Set(); await charger();
+        $$('#tabs button').forEach(x => x.classList.toggle('actif', x.dataset.t === 'msg')); $$('section[data-p]').forEach(s => s.classList.toggle('cache', s.dataset.p !== 'msg'));
+        message($('#m-res'), 'ok', `Message envoyé à ${ids.length} inscrit(s)${sur_site ? ', visible sur le site' : ''}. ${txt}`);
+      } catch (x) { message($('#m-res'), 'err', x.message); $('#m-go').disabled = false; }
+    };
+    $$('[data-renv]', sec('msg')).forEach(b => b.onclick = async () => { b.disabled = true; const t = await mails(b.dataset.renv); await charger(); message($('#m-res'), 'info', t); });
+    $$('[data-mdel]', sec('msg')).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
+      try { await API.deleteMessage(D.messages.find(m => m.id === b.dataset.mdel)); await charger(); } catch (x) { alert(x.message); }
+    });
+  }
+
   // ---------------------------------------------------------- participants
   function participants() {
     const f = filtre.toLowerCase();
@@ -484,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try { D = await API.adminData(); }
     catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
     $('#login').classList.add('cache'); $('#app').classList.remove('cache');
-    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); pilotage(); documents();
+    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); messagerie(); pilotage(); documents();
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();

@@ -326,3 +326,19 @@ nav.menu.invite { display: flex !important; width: auto; flex-direction: row; al
 .rappel-diag p { margin: 0; flex: 1; min-width: 16rem; font-size: var(--text-sm); color: #4d3b00; }
 .pas-examen { margin: var(--space-md) 0 var(--space-lg); line-height: 1.5; }
 .pas-examen b { display: block; margin-bottom: 4px; }
+
+/* ---------- messagerie */
+.pastille { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: #e0463a; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.6; text-align: center; vertical-align: middle; }
+details.message { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); background: var(--color-paper); margin-bottom: var(--space-sm); padding: var(--space-sm) var(--space-md); }
+details.message.non-lu { border-left: 4px solid var(--color-brand); }
+details.message > summary { cursor: pointer; display: flex; justify-content: space-between; gap: var(--space-md); align-items: baseline; list-style: none; }
+details.message > summary::-webkit-details-marker { display: none; }
+.m-sujet { font-weight: 600; color: var(--color-ink); }
+details.message.non-lu .m-sujet { font-weight: 700; }
+.m-date { color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; }
+.m-corps { white-space: pre-wrap; margin-top: var(--space-sm); line-height: 1.55; }
+.m-fichier { margin-top: var(--space-sm); }
+.choix-dest { max-height: 16rem; overflow: auto; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); padding: var(--space-xs) var(--space-sm); margin: 4px 0 0 1.6rem; background: #fff; }
+.choix-dest .case { margin: 2px 0; }
+#f-msg .lbl { display: block; font-weight: 600; margin-bottom: 4px; }
+#f-msg .case { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
