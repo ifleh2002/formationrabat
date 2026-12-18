@@ -12,8 +12,9 @@
   <div>
     <h1>L’IA au service de la veille sanitaire</h1>
     <p class="lead">Quatre jours de pratique à Rabat, du 21 au 24 décembre 2026.</p>
-    <div class="actions" id="hero-actions"><a class="btn" href="inscription.html">M’inscrire</a><a class="btn sec" href="diagnostic.html">J’ai déjà mon code</a></div>
+    <div class="actions" id="hero-actions"><a class="btn" href="inscription.html">M’inscrire</a><a class="btn sec" href="#connexion">J’ai déjà mon code</a></div>
     <div id="moi"></div>
+    <div id="connexion" class="connexion-zone"></div>
   </div>
   <div class="hero-img"><img src="assets/hero.jpg" alt="Une équipe de veille sanitaire analyse des données sur ordinateur" width="1200" height="900"></div>
 </div></section>
@@ -72,6 +73,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (l.dataset.date === auj) { l.classList.add('aujourdhui'); t.className = 'tag in'; t.textContent = "Aujourd'hui"; }
     else if (l.dataset.date < auj) { t.className = 'tag'; t.textContent = 'Terminé'; }
   });
+  if (!Moi.code && !API.adminEmail()) {
+    App.demanderCode($('#connexion'), (me) => { location.href = me.diagnostics?.pre ? 'quiz.html' : 'diagnostic.html'; });
+    $('#connexion .carte').insertAdjacentHTML('beforeend', '<p class="sous" style="margin:var(--space-sm) 0 0;font-size:var(--text-sm)">Vous êtes le formateur ? <a href="resultats.html">Connexion formateur</a></p>');
+    if (location.hash === '#connexion') setTimeout(() => { $('#connexion').scrollIntoView({ block: 'center' }); $('#code')?.focus(); }, 50);
+  }
+  if (API.adminEmail()) $('#hero-actions').innerHTML = '<a class="btn" href="resultats.html">Espace formateur</a><a class="btn sec" href="documents.html">Documents</a>';
   if (Moi.code) {
     try {
       const me = await API.whoami(Moi.code);

@@ -138,7 +138,8 @@
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');
     const formateur = !!API.adminEmail();
-    const pages = formateur ? [...PAGES, ['resultats.html', 'Espace formateur']] : PAGES;
+    const connecte = formateur || !!Moi.code;
+    const pages = formateur ? [...PAGES, ['resultats.html', 'Espace formateur']] : connecte ? PAGES : [];
     const nav = pages.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
     if (formateur && Moi.code) LS.removeItem('phi_code'); // le formateur ne porte jamais l'identité d'un participant
     const code = formateur ? '' : Moi.code;
@@ -150,10 +151,10 @@
       ? `<details class="profil"><summary aria-label="Mon profil"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">${esc(code)}</span></summary>
           <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Participant</b><span>Code personnel : <b>${esc(code)}</b></span></p>
           <a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
-      : (here === 'inscription.html' ? '' : `<a class="cta" href="inscription.html">M'inscrire</a>`);
+      : `<a class="lien-connexion" href="index.html#connexion">Se connecter</a>${here === 'inscription.html' ? '' : `<a class="cta" href="inscription.html">M'inscrire</a>`}`;
     const head = document.createElement('header'); head.className = 'top';
     head.innerHTML = `<div class="wrap"><a class="brand" href="index.html">Formation PHI et IA<small>${esc(C.formation?.lieu || '')}, ${esc(C.formation?.dates || '')}</small></a>
-      <button class="burger" aria-label="Ouvrir le menu" aria-expanded="false">Menu</button><nav class="menu" aria-label="Pages du site">${nav}${droite}</nav></div>`;
+      ${connecte ? '<button class="burger" aria-label="Ouvrir le menu" aria-expanded="false">Menu</button>' : ''}<nav class="menu ${connecte ? '' : 'invite'}" aria-label="${connecte ? 'Pages du site' : 'Connexion'}">${nav}${droite}</nav></div>`;
     document.body.prepend(head);
     if (formateur) {
       $('.deconnexion', head).onclick = () => { API.logout(); location.href = 'index.html'; };
@@ -169,7 +170,7 @@
         if (me.photo && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(me.photo)) { const av = $('.avatar', head); av.classList.add('photo'); av.style.backgroundImage = `url("${me.photo}")`; }
       }).catch(() => {});
     }
-    $('.burger', head).onclick = (e) => { const o = $('nav.menu', head).classList.toggle('ouvert'); e.currentTarget.setAttribute('aria-expanded', String(o)); };
+    if ($('.burger', head)) $('.burger', head).onclick = (e) => { const o = $('nav.menu', head).classList.toggle('ouvert'); e.currentTarget.setAttribute('aria-expanded', String(o)); };
     if (DEMO) {
       const b = document.createElement('div'); b.className = 'bandeau';
       const w = document.createElement('div'); w.className = 'wrap'; w.textContent = "Aperçu de démonstration : les données sont fictives et restent dans ce navigateur. Le site réel sera relié à la base Supabase."; b.append(w);
@@ -273,5 +274,11 @@
   }
 
   window.App = { photoJPEG, C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
+  const PUBLIQUES = ['index.html', 'inscription.html', 'resultats.html'];
+  const ICI = location.pathname.split('/').pop() || 'index.html';
+  if (!API.adminEmail() && !Moi.code && !PUBLIQUES.includes(ICI)) {
+    document.documentElement.style.visibility = 'hidden';
+    location.replace('index.html#connexion');
+  }
   document.addEventListener('DOMContentLoaded', layout);
 })();

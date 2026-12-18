@@ -315,3 +315,7 @@ select.choix-groupe { width: auto; max-width: 9.5rem; min-height: 34px; padding:
 .doc.prive { background: var(--color-paper-2); }
 .doc .vis { margin-top: 4px; font-size: var(--text-sm); }
 .doc-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------- visiteur non connecté */
+nav.menu.invite { display: flex !important; width: auto; flex-direction: row; align-items: center; padding: 0; margin-inline-start: auto; }
+.connexion-zone .carte { margin-top: var(--space-lg); }
