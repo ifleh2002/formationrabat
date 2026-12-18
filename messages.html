@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try { const u = await API.lienPieceJointe(b.dataset.pj); if (w) w.location = u; else location.href = u; }
         catch (e) { if (w) w.close(); alert(e.message); }
       });
-    } catch (e) { message($('#zone'), 'err', e.message); }
+    } catch (e) { /mes_messages|schema cache/.test(e.message) ? ($('#zone').innerHTML = '<div class="vide">Aucun message pour le moment.</div>') : message($('#zone'), 'err', e.message); }
   });
 });
 </script>
