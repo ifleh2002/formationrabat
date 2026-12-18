@@ -9,6 +9,7 @@
 <main><div class="wrap" style="max-width:820px">
   <h2 id="titre">Diagnostic de niveau</h2>
   <p class="sous" id="intro">Environ 10 minutes. Il n’y a pas de piège : ce diagnostic sert à adapter la formation à votre niveau.</p>
+  <div class="msg info pas-examen" id="pas-examen"><b>Ce n’est pas un examen de promotion 🙂</b> Votre note ne vous classe pas et ne sera transmise à personne. Elle sert uniquement au formateur pour mesurer votre niveau en IA et mieux cadrer la formation. Inutile donc de demander l’aide de ChatGPT, de Claude ou d’un collègue : répondez avec ce que vous savez aujourd’hui. Si vous ne savez pas, choisissez la réponse qui vous paraît la plus juste, sans chercher.</div>
   <div id="zone"></div>
 </div></main>
 <script>
@@ -35,7 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let questions;
     try { questions = await API.getTest(me.code, phase); } catch (e) { zone.innerHTML = bandeauMoi(me); return message(zone.appendChild(document.createElement('div')), 'err', e.message); }
-    if (phase === 'post') { $('#titre').textContent = 'Test final'; $('#intro').textContent = "Le même test qu'au début, pour mesurer votre progression. Environ 5 minutes."; }
+    if (phase === 'post') { $('#titre').textContent = 'Test final'; $('#intro').textContent = "Le même test qu'au début, pour mesurer votre progression. Environ 5 minutes."; $('#pas-examen b').textContent = 'Ce test final ne compte que pour 20 % de la note, et sert surtout à mesurer vos progrès 🙂'; }
 
     const etapes = phase === 'pre' ? ['Profil', 'Auto-évaluation', 'Test de connaissances'] : ['Auto-évaluation', 'Test de connaissances'];
     const profilHTML = C.profil.map((p, i) => {

@@ -319,3 +319,10 @@ select.choix-groupe { width: auto; max-width: 9.5rem; min-height: 34px; padding:
 /* ---------- visiteur non connecté */
 nav.menu.invite { display: flex !important; width: auto; flex-direction: row; align-items: center; padding: 0; margin-inline-start: auto; }
 .connexion-zone .carte { margin-top: var(--space-lg); }
+
+/* ---------- rappel du diagnostic et message « pas un examen » */
+.rappel-diag { background: #fff4d6; border-bottom: 1px solid #f0d58a; padding: var(--space-sm) 0; }
+.rappel-diag .wrap { display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap; justify-content: space-between; }
+.rappel-diag p { margin: 0; flex: 1; min-width: 16rem; font-size: var(--text-sm); color: #4d3b00; }
+.pas-examen { margin: var(--space-md) 0 var(--space-lg); line-height: 1.5; }
+.pas-examen b { display: block; margin-bottom: 4px; }

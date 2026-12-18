@@ -167,6 +167,11 @@
         if (!me) { Moi.code = ''; return location.reload(); }
         $$('.nom-profil', head).forEach((x) => (x.textContent = prenom(me.prenom)));
         $('.nom-profil-long', head).textContent = `${prenom(me.prenom)} ${me.nom}`;
+        if (!me.diagnostics?.pre && here !== 'diagnostic.html') {
+          const r = document.createElement('div'); r.className = 'rappel-diag';
+          r.innerHTML = `<div class="wrap"><p><b>${esc(prenom(me.prenom))}, commencez par le diagnostic initial.</b> Il évalue votre niveau en IA pour que le formateur adapte le cadrage de la formation. Environ 10 minutes, ce n'est pas un examen.</p><a class="btn petit" href="diagnostic.html">Faire mon diagnostic</a></div>`;
+          head.after(r);
+        }
         if (me.photo && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(me.photo)) { const av = $('.avatar', head); av.classList.add('photo'); av.style.backgroundImage = `url("${me.photo}")`; }
       }).catch(() => {});
     }

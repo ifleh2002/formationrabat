@@ -14,7 +14,7 @@
       <div class="champ"><label for="em">E-mail</label><input type="email" id="em" autocomplete="username" required></div>
       <div class="champ"><label for="pw">Mot de passe</label><input type="password" id="pw" autocomplete="current-password" required minlength="8"></div>
       <div id="m-login"></div>
-      <div class="actions"><button class="btn" id="b-login">Se connecter</button><button type="button" class="btn sec" id="b-signup">Créer mon accès (1re fois)</button></div>
+      <div class="actions"><button class="btn" id="b-login">Se connecter</button></div>
     </form>
   </div>
 
@@ -63,12 +63,6 @@ document.addEventListener('DOMContentLoaded', () => {
     try { await API.login($('#em').value.trim(), $('#pw').value); App.Moi.code = ''; location.reload(); return; }
     catch (err) { message($('#m-login'), 'err', err.message); }
     $('#b-login').disabled = false;
-  };
-  $('#b-signup').onclick = async () => {
-    const em = $('#em').value.trim(), pw = $('#pw').value;
-    if (!em || pw.length < 8) return message($('#m-login'), 'err', 'Saisissez votre e-mail et un mot de passe de 8 caractères au moins.');
-    try { await API.signup(em, pw); message($('#m-login'), 'ok', "Accès créé. Si un e-mail de confirmation arrive, validez-le, puis connectez-vous."); }
-    catch (err) { message($('#m-login'), 'err', err.message); }
   };
   $('#b-logout').onclick = () => { API.logout(); location.reload(); };
   $('#b-refresh').onclick = () => charger();
