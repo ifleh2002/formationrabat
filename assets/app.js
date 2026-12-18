@@ -66,6 +66,12 @@
     getQuiz(code, id) { return this.rpc('get_quiz', { p_code: code, p_quiz: id }); },
     submitQuiz(code, id, rep) { return this.rpc('submit_quiz', { p_code: code, p_quiz: id, p_reponses: rep }); },
     ressources() { return this.rpc('list_ressources'); },
+    // Lien temporaire (6 h) vers un fichier du dossier privé « ressources » : refusé si le document n'est pas visible pour ce visiteur.
+    async lienFichier(path) {
+      const r = await this._req(`/storage/v1/object/sign/ressources/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', body: JSON.stringify({ expiresIn: 21600 }) });
+      return this.url + '/storage/v1' + (r.signedURL || r.signedUrl);
+    },
+    setRessourceVisible(id, visible) { return this._req(`/rest/v1/ressources?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ visible }) }); },
 
     // espace formateur
     adminEmail() { return this.session()?.email || null; },

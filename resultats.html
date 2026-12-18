@@ -425,15 +425,23 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------- documents
   function documents() {
     const jours = C.formation.jours;
+    const ico = (r) => r.type === 'lien' ? 'Lien' : (((r.storage_path || r.url || '').match(/\.([a-z0-9]{2,4})(?:$|\?)/i) || [])[1] || 'Fichier').toUpperCase().slice(0, 4);
+    const ligne = (r) => `<div class="doc ${r.visible ? '' : 'prive'}"><div class="ico">${ico(r)}</div><div><div class="t">${esc(r.titre)}</div><div class="d">${r.jour ? 'Jour ' + r.jour : 'Général'}${r.description ? ', ' + esc(r.description) : ''}</div>
+        <label class="case vis"><input type="checkbox" data-vis="${r.id}" ${r.visible ? 'checked' : ''}> <span>Visible par les participants</span></label></div>
+        <div class="doc-actions">${r.type === 'lien' ? `<a class="btn petit sec" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir</a>` : `<button class="btn petit sec" data-ouvrir="${r.id}">Ouvrir</button>`}
+        <button class="btn petit danger" data-rdel="${r.id}">Retirer</button></div></div>`;
+    const pub = D.ressources.filter(r => r.visible), priv = D.ressources.filter(r => !r.visible);
     sec('docs').innerHTML = `<div class="deux"><form class="carte" id="f-doc"><h3>Ajouter un document</h3>
         <div class="champ"><label for="d-titre">Titre</label><input type="text" id="d-titre" required maxlength="140"></div>
         <div class="champ"><label for="d-desc">Description <span class="opt">(facultatif)</span></label><input type="text" id="d-desc" maxlength="240"></div>
         <div class="champ"><label for="d-jour">Journée</label><select id="d-jour"><option value="">Général</option>${jours.map(j => `<option value="${j.jour}">Jour ${j.jour} : ${esc(j.titre)}</option>`).join('')}</select></div>
         <div class="champ"><label for="d-fichier">Fichier</label><input type="file" id="d-fichier"></div>
         <div class="champ"><label for="d-url">… ou lien <span class="opt">(Drive, YouTube, site)</span></label><input type="text" id="d-url" placeholder="https://"></div>
-        <div id="m-doc"></div><button class="btn" id="b-doc">Publier pour les participants</button></form>
-      <div><h3>Documents publiés (${D.ressources.length})</h3>${D.ressources.map(r => `<div class="doc"><div class="ico">${r.type === 'lien' ? 'Lien' : 'Fichier'}</div><div><div class="t">${esc(r.titre)}</div><div class="d">${r.jour ? 'Jour ' + r.jour : 'Général'}${r.description ? ', ' + esc(r.description) : ''}</div></div>
-        <button class="btn petit danger" data-rdel="${r.id}">Retirer</button></div>`).join('') || '<div class="vide">Aucun document.</div>'}</div></div>`;
+        <div class="champ"><label class="case"><input type="checkbox" id="d-vis"> <span>Visible par les participants (sinon, réservé au formateur)</span></label></div>
+        <div id="m-doc"></div><button class="btn" id="b-doc">Ajouter le document</button></form>
+      <div><h3>Documents participants (${pub.length})</h3><p class="sous" style="font-size:var(--text-sm);margin:0 0 8px">Affichés sur la page Documents du site.</p>${pub.map(ligne).join('') || '<div class="vide">Aucun document coché.</div>'}
+        <h3 style="margin-top:var(--space-lg)">Documents formateur (${priv.length})</h3><p class="sous" style="font-size:var(--text-sm);margin:0 0 8px">Réservés au formateur : cochez-en un pour le partager.</p>${priv.map(ligne).join('') || '<div class="vide">Aucun document réservé.</div>'}</div></div>
+      <div id="m-docs"></div>`;
     $('#f-doc').onsubmit = async (e) => {
       e.preventDefault();
       const titre = $('#d-titre').value.trim(), file = $('#d-fichier').files[0], url = $('#d-url').value.trim();
@@ -442,11 +450,21 @@ document.addEventListener('DOMContentLoaded', () => {
       if (file && file.size > 45 * 1024 * 1024) return message($('#m-doc'), 'err', 'Fichier trop lourd (45 Mo au plus avec l\'offre gratuite). Utilisez plutôt un lien Drive.');
       $('#b-doc').disabled = true; message($('#m-doc'), 'info', 'Envoi en cours…');
       try {
-        let r = { titre, description: $('#d-desc').value.trim() || null, jour: $('#d-jour').value ? Number($('#d-jour').value) : null, type: 'lien', url, storage_path: null };
+        let r = { titre, description: $('#d-desc').value.trim() || null, jour: $('#d-jour').value ? Number($('#d-jour').value) : null, type: 'lien', url, storage_path: null, visible: $('#d-vis').checked };
         if (file) { const up = await API.uploadFile(file); r = { ...r, type: 'fichier', url: up.url, storage_path: up.path }; }
         await API.addRessource(r); await charger();
       } catch (err) { message($('#m-doc'), 'err', err.message); $('#b-doc').disabled = false; }
     };
+    $$('[data-vis]', sec('docs')).forEach(c => c.onchange = async () => {
+      c.disabled = true;
+      try { await API.setRessourceVisible(c.dataset.vis, c.checked); const r = D.ressources.find(x => x.id === c.dataset.vis); if (r) r.visible = c.checked; documents(); }
+      catch (e) { c.checked = !c.checked; c.disabled = false; message($('#m-docs'), 'err', e.message); }
+    });
+    $$('[data-ouvrir]', sec('docs')).forEach(b => b.onclick = async () => {
+      const r = D.ressources.find(x => x.id === b.dataset.ouvrir); const w = window.open('', '_blank');
+      try { const u = r.storage_path ? await API.lienFichier(r.storage_path) : r.url; if (w) w.location = u; else location.href = u; }
+      catch (e) { if (w) w.close(); message($('#m-docs'), 'err', e.message); }
+    });
     $$('[data-rdel]', sec('docs')).forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
       try { await API.deleteRessource(D.ressources.find(r => r.id === b.dataset.rdel)); await charger(); } catch (e) { alert(e.message); }

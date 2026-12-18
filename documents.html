@@ -20,10 +20,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const groupes = new Map();
     docs.forEach(d => { const k = d.jour ?? 0; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(d); });
     const titreJour = (k) => { if (!k) return 'Général'; const j = C.formation.jours.find(x => x.jour === k); return `Jour ${k}` + (j ? ' : ' + j.titre : ''); };
-    const ico = (d) => d.type === 'lien' ? 'Lien' : ((d.url.match(/\.([a-z0-9]{2,4})(?:$|\?)/i) || [])[1] || 'Fichier').toUpperCase().slice(0, 4);
+    await Promise.all(docs.filter(d => d.type !== 'lien' && d.storage_path).map(async d => { try { d.url = await API.lienFichier(d.storage_path); } catch (e) { d.url = ''; } }));
+    const ico = (d) => d.type === 'lien' ? 'Lien' : (((d.storage_path || d.url || '').match(/\.([a-z0-9]{2,4})(?:$|\?)/i) || [])[1] || 'Fichier').toUpperCase().slice(0, 4);
     $('#zone').innerHTML = [...groupes.keys()].sort((a, b) => a - b).map(k => `<h3 style="margin-top:22px">${esc(titreJour(k))}</h3>` +
       groupes.get(k).map(d => `<div class="doc"><div class="ico">${ico(d)}</div><div><div class="t">${esc(d.titre)}</div>${d.description ? `<div class="d">${esc(d.description)}</div>` : ''}</div>
-        <a class="btn petit sec" href="${esc(d.url)}" target="_blank" rel="noopener">${d.type === 'lien' ? 'Ouvrir' : 'Télécharger'}</a></div>`).join('')).join('');
+        ${d.url ? `<a class="btn petit sec" href="${esc(d.url)}" target="_blank" rel="noopener">${d.type === 'lien' ? 'Ouvrir' : 'Télécharger'}</a>` : '<span class="sous">Indisponible</span>'}</div>`).join('')).join('');
   } catch (e) { message($('#zone'), 'err', e.message); }
 });
 </script>

@@ -310,3 +310,8 @@ select.choix-groupe { padding: 4px 6px; font-size: var(--text-sm); margin: 0; ma
 .grp-carte input[type=text].grp-titre:hover, .grp-carte input[type=text].grp-titre:focus { border-color: var(--color-rule); background: #fff; }
 select.choix-groupe { width: auto; max-width: 9.5rem; min-height: 34px; padding: 4px 8px; font-size: var(--text-sm); }
 .grp-membres li > span b { white-space: nowrap; }
+
+/* ---------- documents formateur / participants */
+.doc.prive { background: var(--color-paper-2); }
+.doc .vis { margin-top: 4px; font-size: var(--text-sm); }
+.doc-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
