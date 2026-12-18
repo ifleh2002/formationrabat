@@ -31,13 +31,14 @@
     </div>
     <div class="onglets" id="tabs">
       <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Quiz et diagnostic</button><button data-t="fiche">Fiche participant</button>
-      <button data-t="part">Participants</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
+      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
     </div>
     <section data-p="bord"></section>
     <section data-p="class" class="cache"></section>
     <section data-p="quest" class="cache"></section>
 <section data-p="fiche" class="cache"></section>
     <section data-p="part" class="cache"></section>
+    <section data-p="grp" class="cache"></section>
     <section data-p="pilot" class="cache"></section>
     <section data-p="docs" class="cache"></section>
   </div>
@@ -259,7 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="kpi"><div class="v">${fmt(l.moyQuiz)}</div><div class="l">Moyenne des quiz (${l.nbQuiz}/${D.quizzes.length})</div></div>
           <div class="kpi"><div class="v">${fmt(l.finale)}</div><div class="l">Note finale, rang ${l.rang ?? '—'}</div></div></div>
         <div class="fiche-tete"><span class="photo-apercu" ${okPhoto(l.p.photo) ? `style="background-image:url('${l.p.photo}')"` : ''}></span>
-          <div><p class="sous" style="margin:0">${esc(l.p.profession)}${l.p.structure ? ', ' + esc(l.p.structure) : ''}${l.p.region ? ', ' + esc(l.p.region) : ''}. Code ${esc(l.p.code)}.</p>
+          <div><p class="sous" style="margin:0">${esc(l.p.profession)}${l.p.structure ? ', ' + esc(l.p.structure) : ''}${l.p.region ? ', ' + esc(l.p.region) : ''}. Code ${esc(l.p.code)}.${l.p.groupe_id ? ` <span class="tag in">${esc(nomGroupe(l.p.groupe_id))}</span>` : ''}</p>
           <div class="actions" style="margin-top:6px"><label class="btn petit sec" for="f-photo">${l.p.photo ? 'Changer la photo' : 'Ajouter une photo'}</label><input type="file" id="f-photo" accept="image/*" class="cache">
           ${l.p.photo ? '<button class="btn petit sec" id="f-photo-x">Retirer la photo</button>' : ''}</div><div id="f-m"></div></div></div>
         <p class="sous" style="font-size:14px">« Effacer ses réponses » supprime ce diagnostic ou ce quiz : le participant pourra le repasser tant qu'il est ouvert.</p>
@@ -279,6 +280,65 @@ document.addEventListener('DOMContentLoaded', () => {
     if ($('#f-photo-x')) $('#f-photo-x').onclick = async () => { try { await API.setPhoto(ficheId, null); await charger(); } catch (err) { message($('#f-m'), 'err', err.message); } };
   }
 
+  // ---------------------------------------------------------- groupes
+  const nomGroupe = (gid) => D.groupes.find(g => g.id === gid)?.nom || '';
+  const choixGroupe = (p) => D.groupes.length
+    ? `<select class="choix-groupe" data-groupe="${p.id}" aria-label="Groupe de ${esc(p.prenom)} ${esc(p.nom)}"><option value="">Sans groupe</option>${D.groupes.map(g => `<option value="${g.id}" ${g.id === p.groupe_id ? 'selected' : ''}>${esc(g.nom)}</option>`).join('')}</select>`
+    : '<span class="sous">—</span>';
+  const brancherChoixGroupe = (zone) => $$('[data-groupe]', zone).forEach(s => s.onchange = async () => {
+    s.disabled = true;
+    try { await API.setGroupe(s.dataset.groupe, s.value); const p = D.participants.find(x => x.id === s.dataset.groupe); if (p) p.groupe_id = s.value || null; groupes(); participants(); fiche(); }
+    catch (e) { alert(e.message); s.disabled = false; }
+  });
+  function groupes() {
+    const membres = (gid) => D.participants.filter(p => (p.groupe_id || null) === gid).sort((a, b) => a.nom.localeCompare(b.nom));
+    const sans = membres(null);
+    const ligneM = (p) => `<li>${vignette(p)}<span><b>${esc(p.nom)}</b> ${esc(App.prenom(p.prenom))}<small>${esc(p.structure || p.profession || '')}</small></span>${choixGroupe(p)}</li>`;
+    sec('grp').innerHTML = `<div class="carte grp-outils">
+        <form id="f-grp-n" class="grp-ligne"><label for="grp-n">Créer</label><input type="number" id="grp-n" min="1" max="40" value="${D.groupes.length ? 1 : 7}" style="width:5.5rem"><span>groupe(s) numérotés</span><button class="btn petit">Créer</button></form>
+        <form id="f-grp-nom" class="grp-ligne"><label for="grp-nom">ou un groupe nommé</label><input type="text" id="grp-nom" maxlength="60" placeholder="Ex. Groupe Oriental"><button class="btn petit sec">Ajouter</button></form>
+        ${D.groupes.length && sans.length ? `<div class="grp-ligne"><button class="btn petit" id="grp-auto">Répartir les ${sans.length} inscrit(s) sans groupe</button><span class="sous" style="margin:0;font-size:var(--text-sm)">dans les groupes les moins remplis, en mélangeant les structures</span></div>` : ''}
+        <div id="m-grp"></div></div>
+      ${D.groupes.length ? '' : '<p class="sous">Aucun groupe pour le moment. La formation prévoit 7 groupes de 4 : créez-les ci-dessus.</p>'}
+      <div class="grp-grille">${D.groupes.map(g => { const m = membres(g.id); return `<div class="grp-carte">
+          <div class="grp-tete"><input type="text" class="grp-titre" data-renom="${g.id}" value="${esc(g.nom)}" maxlength="60" aria-label="Nom du groupe"><span class="tag">${m.length}</span>
+          <button class="btn petit danger" data-delg="${g.id}" title="Supprimer le groupe (les inscrits deviennent « sans groupe »)">Supprimer</button></div>
+          <ul class="grp-membres">${m.map(ligneM).join('') || '<li class="sous">Aucun inscrit.</li>'}</ul></div>`; }).join('')}
+        ${D.groupes.length ? `<div class="grp-carte sans"><div class="grp-tete"><b>Sans groupe</b><span class="tag">${sans.length}</span></div><ul class="grp-membres">${sans.map(ligneM).join('') || '<li class="sous">Tout le monde a un groupe.</li>'}</ul></div>` : ''}</div>`;
+    const err = (e) => message($('#m-grp'), 'err', /duplicate|unique/i.test(e.message) ? 'Ce nom de groupe existe déjà.' : e.message);
+    $('#f-grp-n').onsubmit = async (e) => {
+      e.preventDefault(); const n = Math.max(1, Math.min(40, Number($('#grp-n').value) || 0));
+      const pris = new Set(D.groupes.map(g => g.nom)); const liste = []; let k = 1, ordre = D.groupes.reduce((m, g) => Math.max(m, g.ordre || 0), 0);
+      while (liste.length < n) { const nom = 'Groupe ' + k++; if (!pris.has(nom)) liste.push({ nom, ordre: ++ordre }); }
+      try { await API.addGroupes(liste); await charger(); } catch (x) { err(x); }
+    };
+    $('#f-grp-nom').onsubmit = async (e) => {
+      e.preventDefault(); const nom = $('#grp-nom').value.trim(); if (!nom) return;
+      try { await API.addGroupes([{ nom, ordre: D.groupes.reduce((m, g) => Math.max(m, g.ordre || 0), 0) + 1 }]); await charger(); } catch (x) { err(x); }
+    };
+    if ($('#grp-auto')) $('#grp-auto').onclick = async (e) => {
+      e.target.disabled = true;
+      const taille = Object.fromEntries(D.groupes.map(g => [g.id, membres(g.id).length]));
+      const structs = Object.fromEntries(D.groupes.map(g => [g.id, new Set(membres(g.id).map(p => p.structure))]));
+      try {
+        for (const p of sans.slice().sort(() => Math.random() - 0.5)) {
+          const g = D.groupes.slice().sort((a, b) => taille[a.id] - taille[b.id] || (structs[a.id].has(p.structure) ? 1 : 0) - (structs[b.id].has(p.structure) ? 1 : 0))[0];
+          await API.setGroupe(p.id, g.id); taille[g.id]++; structs[g.id].add(p.structure);
+        }
+        await charger();
+      } catch (x) { err(x); e.target.disabled = false; }
+    };
+    $$('[data-renom]', sec('grp')).forEach(i => i.onchange = async () => {
+      const nom = i.value.trim(); if (!nom) { i.value = nomGroupe(i.dataset.renom); return; }
+      try { await API.renameGroupe(i.dataset.renom, nom); await charger(); } catch (x) { err(x); i.value = nomGroupe(i.dataset.renom); }
+    });
+    $$('[data-delg]', sec('grp')).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
+      try { await API.deleteGroupe(b.dataset.delg); await charger(); } catch (x) { err(x); }
+    });
+    brancherChoixGroupe(sec('grp'));
+  }
+
   // ---------------------------------------------------------- participants
   function participants() {
     const f = filtre.toLowerCase();
@@ -295,10 +355,10 @@ document.addEventListener('DOMContentLoaded', () => {
           <div id="a-m"></div><div class="actions"><button class="btn" id="a-go">Ajouter</button></div>
         </form></details>
       <div class="champ" style="max-width:360px"><input type="text" id="filtre" placeholder="Rechercher (nom, structure, code…)" value="${esc(filtre)}"></div>
-      <div class="table-wrap"><table><thead><tr><th>Photo</th><th>Code</th><th>Nom</th><th>Prénom</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
-      <tbody>${liste.map(l => `<tr><td>${vignette(l.p)}</td><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
+      <div class="table-wrap"><table><thead><tr><th>Photo</th><th>Code</th><th>Nom</th><th>Prénom</th><th>Groupe</th><th>Profession</th><th>Structure</th><th>Région</th><th>E-mail</th><th>Téléphone</th><th>Niveau initial</th><th class="num">Quiz faits</th><th>Inscrit le</th><th></th></tr></thead>
+      <tbody>${liste.map(l => `<tr><td>${vignette(l.p)}</td><td><b>${esc(l.p.code)}</b></td><td>${esc(l.p.nom)}</td><td>${esc(l.p.prenom)}</td><td>${choixGroupe(l.p)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td>${esc(l.p.region || '')}</td>
         <td>${esc(l.p.email || '')}</td><td>${esc(l.p.telephone || '')}</td><td>${l.pre ? esc(l.pre.niveau) : '—'}</td><td class="num">${l.nbQuiz}</td><td>${new Date(l.p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td style="white-space:nowrap">${l.p.email ? `<button class="btn petit sec" data-envoi="${l.id}" title="Envoie son code à ${esc(l.p.email)}">Envoyer le code</button>` : '<button class="btn petit sec" disabled title="Pas d’adresse e-mail">Envoyer le code</button>'} <button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="13" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
+        <td style="white-space:nowrap">${l.p.email ? `<button class="btn petit sec" data-envoi="${l.id}" title="Envoie son code à ${esc(l.p.email)}">Envoyer le code</button>` : '<button class="btn petit sec" disabled title="Pas d’adresse e-mail">Envoyer le code</button>'} <button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="14" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
       <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses. Pour effacer seulement un diagnostic ou un quiz, ouvrez sa « Fiche ». « Envoyer le code » lui envoie son code par e-mail.</p>`;
     sec('part').insertAdjacentHTML('afterbegin', '<div id="flash-part"></div>');
     const inp = $('#filtre'); inp.oninput = () => { filtre = inp.value; participants(); const i2 = $('#filtre'); i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); };
@@ -318,6 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try { const r = await API.addParticipant(p); ajoutOuvert = false; await charger(); message($('#flash-part'), 'ok', `${p.prenom.trim()} ${p.nom.trim().toUpperCase()} est inscrit. Son code personnel : ${r.code}`); }
       catch (err) { message($('#a-m'), 'err', err.message); $('#a-go').disabled = false; }
     };
+    brancherChoixGroupe(sec('part'));
     $$('[data-envoi]', sec('part')).forEach(b => b.onclick = async () => {
       const l = R.lignes.find(x => x.id === b.dataset.envoi); if (!l) return;
       b.disabled = true; const t = b.textContent; b.textContent = 'Envoi…';
@@ -402,8 +463,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ['Rang', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', ...R.jours.map(j => 'Note J' + j), 'Moyenne quiz', 'Test initial', 'Niveau initial', 'Test final', 'Progression', 'Note finale', 'Mention'],
     ...R.lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9)).map(l => [l.rang ?? '', l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, ...R.jours.map(j => n2(l.notesJour[j])), n2(l.moyQuiz), n2(l.pre?.note20), l.pre?.niveau, n2(l.post?.note20), n2(l.prog), n2(l.finale), l.finale === null ? '' : mention(l.finale)])]);
   $('#b-csv2').onclick = () => csv('participants-formation-phi-ia.csv', [
-    ['Code', 'Nom', 'Prénom', 'Profession', 'Structure', 'Région', 'E-mail', 'Téléphone', 'Inscription', ...C.profil.map(p => p.label), 'Auto-éval. IA /5', 'Auto-éval. agentique /5', 'Test IA /10', 'Test agentique /5', 'Photo fournie'],
-    ...R.lignes.map(l => [l.p.code, l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.email, l.p.telephone, new Date(l.p.created_at).toLocaleString('fr-FR'),
+    ['Code', 'Nom', 'Prénom', 'Groupe', 'Profession', 'Structure', 'Région', 'E-mail', 'Téléphone', 'Inscription', ...C.profil.map(p => p.label), 'Auto-éval. IA /5', 'Auto-éval. agentique /5', 'Test IA /10', 'Test agentique /5', 'Photo fournie'],
+    ...R.lignes.map(l => [l.p.code, l.p.nom, l.p.prenom, nomGroupe(l.p.groupe_id), l.p.profession, l.p.structure, l.p.region, l.p.email, l.p.telephone, new Date(l.p.created_at).toLocaleString('fr-FR'),
       ...C.profil.map(p => { const v = l.pre?.profil?.[p.id]; return Array.isArray(v) ? v.join(', ') : v; }), n2(l.pre?.autoeval_ia), n2(l.pre?.autoeval_agentique), l.pre?.score_ia, l.pre?.score_agentique, l.p.photo ? 'oui' : 'non'])]);
 
   // ---------------------------------------------------------- chargement
@@ -411,7 +472,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try { D = await API.adminData(); }
     catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
     $('#login').classList.add('cache'); $('#app').classList.remove('cache');
-    R = calculer(D); bord(); classement(); questions(); fiche(); participants(); pilotage(); documents();
+    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); pilotage(); documents();
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();

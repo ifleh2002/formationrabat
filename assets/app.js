@@ -85,11 +85,11 @@
     },
     logout() { SS.removeItem('phi_admin'); },
     async adminData() {
-      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources] = await Promise.all([
+      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes] = await Promise.all([
         this.select('participants', 'select=*&order=created_at'), this.select('diagnostics'), this.select('quiz_attempts'),
         this.select('quizzes', 'select=*&order=jour,ordre'), this.select('questions', 'select=*&order=ordre'),
-        this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at')]);
-      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources };
+        this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at'), this.select('groupes', 'select=*&order=ordre,nom')]);
+      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes };
     },
     setQuizOpen(id, ouvert) { return this._req(`/rest/v1/quizzes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ouvert }) }); },
     setSetting(key, value) { return this._req('/rest/v1/settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, value }) }); },
@@ -115,6 +115,10 @@
       return r[0];
     },
     envoyerCode(arg) { return this._req('/functions/v1/envoyer-code', { method: 'POST', body: JSON.stringify(arg) }); },
+    addGroupes(liste) { return this._req('/rest/v1/groupes', { method: 'POST', body: JSON.stringify(liste) }); },
+    renameGroupe(id, nom) { return this._req(`/rest/v1/groupes?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ nom }) }); },
+    deleteGroupe(id) { return this._req(`/rest/v1/groupes?id=eq.${id}`, { method: 'DELETE' }); },
+    setGroupe(pid, gid) { return this._req(`/rest/v1/participants?id=eq.${pid}`, { method: 'PATCH', body: JSON.stringify({ groupe_id: gid || null }) }); },
     setPhoto(id, photo) { return this._req(`/rest/v1/participants?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ photo: photo || null }) }); },
   };
 

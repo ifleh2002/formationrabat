@@ -285,3 +285,28 @@ details.oubli > summary { cursor: pointer; color: var(--color-brand); font-weigh
 
 details.profil.formateur .avatar { background: #ffd36b; }
 details.profil.formateur .avatar::before, details.profil.formateur .avatar::after { background: #6b4b00; }
+
+/* ---------- groupes */
+.grp-outils { display: flex; flex-direction: column; gap: var(--space-sm); margin-bottom: var(--space-lg); }
+.grp-ligne { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; margin: 0; }
+.grp-ligne label { font-weight: 600; }
+.grp-ligne input { margin: 0; }
+.grp-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-md); }
+.grp-carte { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); background: var(--color-paper); padding: var(--space-sm) var(--space-md) var(--space-md); }
+.grp-carte.sans { background: transparent; border-style: dashed; }
+.grp-tete { display: flex; align-items: center; gap: var(--space-sm); padding-bottom: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); margin-bottom: var(--space-sm); }
+.grp-tete b { flex: 1; }
+.grp-titre { flex: 1; font-weight: 700; font-size: var(--text-md); border: 1px solid transparent; background: transparent; padding: 4px 6px; margin: 0; min-width: 0; }
+.grp-titre:hover, .grp-titre:focus { border-color: var(--color-rule); background: #fff; }
+.grp-membres { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.grp-membres li { display: flex; align-items: center; gap: var(--space-sm); }
+.grp-membres li > span { flex: 1; min-width: 0; line-height: 1.2; }
+.grp-membres li small { display: block; color: var(--color-muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grp-membres .vignette { width: 30px; height: 30px; flex: none; }
+select.choix-groupe { padding: 4px 6px; font-size: var(--text-sm); margin: 0; max-width: 11rem; }
+.grp-ligne input[type=number], .grp-ligne input[type=text] { width: auto; padding: 6px 10px; }
+.grp-ligne input[type=text] { flex: 1; max-width: 20rem; }
+.grp-carte input[type=text].grp-titre { width: auto; min-height: 36px; padding: 4px 6px; border: 1px solid transparent; background: transparent; font-weight: 700; font-size: var(--text-md); }
+.grp-carte input[type=text].grp-titre:hover, .grp-carte input[type=text].grp-titre:focus { border-color: var(--color-rule); background: #fff; }
+select.choix-groupe { width: auto; max-width: 9.5rem; min-height: 34px; padding: 4px 8px; font-size: var(--text-sm); }
+.grp-membres li > span b { white-space: nowrap; }

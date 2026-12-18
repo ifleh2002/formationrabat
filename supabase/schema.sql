@@ -138,6 +138,7 @@ begin
   r := _participant(p_code);
   if r.id is null then return null; end if;
   return jsonb_build_object('code', r.code, 'prenom', r.prenom, 'nom', r.nom, 'profession', r.profession, 'photo', r.photo,
+    'groupe', (select nom from groupes where id = r.groupe_id),
     'diagnostics', coalesce((select jsonb_object_agg(phase, jsonb_build_object('note20', note20, 'niveau', niveau)) from diagnostics where participant_id = r.id), '{}'::jsonb),
     'quiz', coalesce((select jsonb_object_agg(quiz_id, jsonb_build_object('note20', note20, 'correct', correct, 'total', total)) from quiz_attempts where participant_id = r.id), '{}'::jsonb));
 end $$;
@@ -236,3 +237,16 @@ on conflict (key) do nothing;
 -- Mise à jour d'une base existante (photo facultative)
 alter table participants add column if not exists photo text;
 alter table participants add column if not exists code_envoye_at timestamptz;
+
+-- Groupes de travail (créés par le formateur)
+create table if not exists groupes (
+  id uuid primary key default gen_random_uuid(),
+  nom text not null unique check (length(trim(nom)) between 1 and 60),
+  ordre int not null default 1,
+  created_at timestamptz not null default now()
+);
+alter table participants add column if not exists groupe_id uuid references groupes(id) on delete set null;
+alter table groupes enable row level security;
+drop policy if exists admin_all on groupes;
+create policy admin_all on groupes for all to authenticated using (is_admin()) with check (is_admin());
+grant select, insert, update, delete on groupes to authenticated;
