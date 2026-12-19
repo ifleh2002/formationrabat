@@ -12,25 +12,29 @@ window.CONTENU = {
     "jour": 1,
     "date": "2026-12-21",
     "titre": "Diagnostic, bases de l'IA et usage responsable",
-    "contenu": "Lecture collective des résultats du test diagnostique (niveaux, points forts, lacunes, attentes) et constitution des groupes ; bases de l'IA et méthode du prompt en 5 lettres (R-T-C-C-I) ; éthique de l'IA et protection des données : loi 09-08 et rôle de la CNDP, confidentialité, biais et erreurs, validation humaine, charte d'usage responsable."
+    "contenu": "Lecture collective des résultats du test diagnostique (niveaux, points forts, lacunes, attentes) et constitution des groupes ; bases de l'IA et méthode du prompt en 5 lettres (R-T-C-C-I) ; éthique de l'IA et protection des données : loi 09-08 et rôle de la CNDP, confidentialité, biais et erreurs, validation humaine, charte d'usage responsable.",
+    "plan": [["9h00–9h30", "Accueil, présentation de la formation, objectifs et règles de travail"], ["9h30–10h15", "Lecture collective des résultats du test diagnostique : répartition des niveaux, scores IA et agentique, usages actuels et attentes"], ["10h15–11h00", "Constitution des 6 groupes de 6 (répartition équilibrée) et premier tour de table dans chaque groupe"], ["11h30–12h30", "Bases de l'IA générative : fonctionnement d'un LLM, hallucinations, date de coupure, fenêtre de contexte, outils disponibles"], ["12h30–14h00", "Méthode du prompt en 5 lettres (R-T-C-C-I) : démonstration puis exercices en groupe"], ["15h00–16h00", "Éthique et protection des données : loi 09-08 et rôle de la CNDP, confidentialité et anonymisation, biais et erreurs, validation humaine ; cas concrets"], ["16h00–16h30", "Charte d'usage responsable (ébauche par groupe) et quiz du jour 1"]]
    },
    {
     "jour": 2,
     "date": "2026-12-22",
     "titre": "Prompts appliqués à la PHI",
-    "contenu": "Prompts propres à la PHI : fiche signal, extraction d'informations, classement, traduction ; vérification des sorties et cas concrets de données sensibles ; bibliothèque commune de prompts du groupe."
+    "contenu": "Prompts propres à la PHI : fiche signal, extraction d'informations, classement, traduction ; vérification des sorties et cas concrets de données sensibles ; bibliothèque commune de prompts du groupe.",
+    "plan": [["9h00–9h15", "Retour sur le jour 1 et résultats du quiz"], ["9h15–11h00", "Fiche signal assistée par l'IA : du texte brut à la fiche structurée ; exercice en groupe"], ["11h30–12h45", "Extraction d'informations en tableau (maladie, lieu, date, cas, décès, source) ; prompts avec exemples (few-shot)"], ["12h45–14h00", "Classement et priorisation des signaux ; traduction de sources en langue étrangère"], ["15h00–15h45", "Vérifier les sorties de l'IA : recoupement, sources primaires, données sensibles à ne jamais saisir"], ["15h45–16h15", "Bibliothèque commune de prompts : mise en commun des meilleurs prompts de chaque groupe"], ["16h15–16h30", "Quiz du jour 2"]]
    },
    {
     "jour": 3,
     "date": "2026-12-23",
     "titre": "Collecte des données, événements et veille",
-    "contenu": "Cycle de veille appliqué aux signaux sanitaires : collecter, repérer les événements, trier, dédoublonner, vérifier et analyser avec l'appui de l'IA ; tableau des signaux et note d'intelligence sur un cas fictif."
+    "contenu": "Cycle de veille appliqué aux signaux sanitaires : collecter, repérer les événements, trier, dédoublonner, vérifier et analyser avec l'appui de l'IA ; tableau des signaux et note d'intelligence sur un cas fictif.",
+    "plan": [["9h00–9h15", "Retour sur le jour 2 et résultats du quiz"], ["9h15–11h00", "Cycle de veille : sources ouvertes, EIOS, collecte et repérage des événements avec l'IA"], ["11h30–12h45", "Tri, dédoublonnage et vérification des signaux ; critères de l'annexe 2 du RSI"], ["12h45–14h00", "Analyse et évaluation du risque ; tableau des signaux de chaque groupe"], ["15h00–16h15", "Rédaction par groupe d'une note d'intelligence sur un cas fictif"], ["16h15–16h30", "Quiz du jour 3"]]
    },
    {
     "jour": 4,
     "date": "2026-12-24",
     "titre": "L'IA agentique sous contrôle humain",
-    "contenu": "Audit des bulletins d'un agent de veille (erreurs, signaux manqués, données sensibles) ; garde-fous et protocole de validation humaine ; présentation des livrables, plan de mise en œuvre PHI/IA et évaluation finale."
+    "contenu": "Audit des bulletins d'un agent de veille (erreurs, signaux manqués, données sensibles) ; garde-fous et protocole de validation humaine ; présentation des livrables, plan de mise en œuvre PHI/IA et évaluation finale.",
+    "plan": [["9h00–9h15", "Retour sur le jour 3 et résultats du quiz"], ["9h15–11h00", "Agents et workflows (n8n, MCP) : principes, démonstration, limites"], ["11h30–12h45", "Audit des bulletins d'un agent de veille : erreurs, signaux manqués, données sensibles"], ["12h45–14h00", "Garde-fous et protocole de validation humaine (human-in-the-loop)"], ["15h00–15h45", "Présentation des livrables par groupe et plan de mise en œuvre PHI/IA"], ["15h45–16h15", "Test diagnostique final et évaluation de la formation"], ["16h15–16h30", "Clôture : résultats, suite et retour d'expérience à J+30"]]
    }
   ]
  },

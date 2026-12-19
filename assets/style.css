@@ -63,6 +63,9 @@ h3 { font-size: var(--text-lg); margin-bottom: var(--space-xs); }
 .horaire .d { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-2xs); }
 .horaire .date { color: var(--color-brand); }
 .horaire .ligne.aujourdhui { background: var(--color-sky-soft); box-shadow: inset 4px 0 0 var(--color-sky); padding-inline-start: var(--space-sm); }
+.horaire .plan-detail { list-style: none; margin: var(--space-sm) 0 0; padding: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
+.horaire .plan-detail li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--space-sm); padding: 3px 0 3px var(--space-sm); border-left: 2px solid var(--color-sky); }
+.horaire .plan-detail .h { font-variant-numeric: tabular-nums; color: var(--color-brand); font-weight: 600; }
 .horaire-note { font-size: var(--text-xs); color: var(--color-muted); margin-top: var(--space-sm); }
 @media (max-width: 36rem) { .horaire .ligne { grid-template-columns: 5.5rem minmax(0, 1fr); } .horaire .ligne .tag { grid-column: 2; justify-self: start; } }
 

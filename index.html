@@ -78,6 +78,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('#connexion .carte').insertAdjacentHTML('beforeend', '<p class="sous" style="margin:var(--space-sm) 0 0;font-size:var(--text-sm)">Vous êtes le formateur ? <a href="resultats.html">Connexion formateur</a></p>');
     if (location.hash === '#connexion') setTimeout(() => { $('#connexion').scrollIntoView({ block: 'center' }); $('#code')?.focus(); }, 50);
   }
+  // Programme détaillé : visible seulement pour le formateur connecté.
+  if (API.adminEmail()) {
+    const jours = App.C.formation?.jours || [];
+    $$('#horaire .ligne').forEach(l => {
+      const j = jours.find(x => x.date === l.dataset.date);
+      if (!j || !j.plan) return;
+      l.querySelector('.d').insertAdjacentHTML('afterend', `<ul class="plan-detail" aria-label="Programme détaillé">${j.plan.map(([h, t]) => `<li><span class="h">${esc(h)}</span>${esc(t)}</li>`).join('')}</ul>`);
+    });
+    $('.horaire-note')?.insertAdjacentHTML('beforeend', ' <b>Programme détaillé visible par le formateur seulement.</b>');
+  }
   if (API.adminEmail()) $('#hero-actions').innerHTML = '<a class="btn" href="resultats.html">Espace formateur</a><a class="btn sec" href="documents.html">Documents</a>';
   if (Moi.code) {
     try {
