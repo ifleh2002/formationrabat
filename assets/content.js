@@ -11,26 +11,26 @@ window.CONTENU = {
    {
     "jour": 1,
     "date": "2026-12-21",
-    "titre": "Fondamentaux de la PHI et de l'IA",
-    "contenu": "Processus PHI, sources d'information, qualité et fiabilité des sources ; possibilités et limites de l'IA ; premiers exercices de détection et de tri des signaux."
+    "titre": "Les bases de l'IA et l'art du prompt",
+    "contenu": "Rappel bref des bases de l'IA et de la méthode du prompt en 5 lettres (R-T-C-C-I) ; prompts propres à la PHI (fiche signal, extraction, classement, traduction) ; bibliothèque commune de prompts."
    },
    {
     "jour": 2,
     "date": "2026-12-22",
-    "titre": "Détection, tri et vérification des signaux avec l'IA",
-    "contenu": "Méthode de prompt R-T-C-C-I ; dédoublonnage, classification et priorisation assistés par l'IA ; extraction d'informations dans des textes et détection des signaux faibles ; vérification et traçabilité."
+    "titre": "Éthique de l'IA et protection des données personnelles",
+    "contenu": "Loi 09-08 et rôle de la CNDP ; règles de confidentialité ; biais et erreurs de l'IA ; validation humaine ; cas concrets et charte d'usage responsable de l'IA."
    },
    {
     "jour": 3,
     "date": "2026-12-23",
-    "titre": "Analyse des données et évaluation des menaces",
-    "contenu": "Analyse de données de surveillance et d'informations multisources ; appui à l'évaluation des risques ; élaboration de produits PHI (note d'intelligence, tableau des signaux)."
+    "titre": "Collecte des données, événements et veille",
+    "contenu": "Cycle de veille appliqué aux signaux sanitaires : collecter, repérer les événements, trier, dédoublonner, vérifier et analyser avec l'appui de l'IA ; tableau des signaux et note d'intelligence sur un cas fictif."
    },
    {
     "jour": 4,
     "date": "2026-12-24",
-    "titre": "Simulation intégrée et usage responsable de l'IA",
-    "contenu": "Simulation intégrée de la chaîne PHI ; présentation des livrables de groupe ; limites, biais, confidentialité et validation humaine ; plan de mise en œuvre PHI/IA et évaluation finale."
+    "titre": "L'IA agentique sous contrôle humain",
+    "contenu": "Audit des bulletins d'un agent de veille (erreurs, signaux manqués, données sensibles) ; garde-fous et protocole de validation humaine ; présentation des livrables, plan de mise en œuvre PHI/IA et évaluation finale."
    }
   ]
  },
