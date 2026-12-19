@@ -114,16 +114,6 @@ window.CONTENU = {
    ]
   },
   {
-   "id": "eios",
-   "type": "single",
-   "label": "Utilisez-vous la plateforme EIOS ?",
-   "options": [
-    "Jamais",
-    "Occasionnellement",
-    "Régulièrement"
-   ]
-  },
-  {
    "id": "automatisation",
    "type": "multi",
    "label": "Avez-vous déjà utilisé un outil d'automatisation ou d'agents ?",
