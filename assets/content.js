@@ -27,7 +27,7 @@ window.CONTENU = {
     "date": "2026-12-23",
     "titre": "Collecte des données, événements et veille",
     "contenu": "Cycle de veille appliqué aux signaux sanitaires : collecter, repérer les événements, trier, dédoublonner, vérifier et analyser avec l'appui de l'IA ; tableau des signaux et note d'intelligence sur un cas fictif.",
-    "plan": [["9h00–9h15", "Retour sur le jour 2 et résultats du quiz"], ["9h15–11h00", "Cycle de veille : sources ouvertes, EIOS, collecte et repérage des événements avec l'IA"], ["11h30–12h45", "Tri, dédoublonnage et vérification des signaux ; critères de l'annexe 2 du RSI"], ["12h45–14h00", "Analyse et évaluation du risque ; tableau des signaux de chaque groupe"], ["15h00–16h15", "Rédaction par groupe d'une note d'intelligence sur un cas fictif"], ["16h15–16h30", "Quiz du jour 3"]]
+    "plan": [["9h00–9h15", "Retour sur le jour 2 et résultats du quiz"], ["9h15–11h00", "Cycle de veille : sources ouvertes grand public (Google Alertes, Google Actualités, flux RSS, réseaux sociaux, sites officiels), collecte et repérage des événements avec l'IA"], ["11h30–12h45", "Tri, dédoublonnage et vérification des signaux ; critères de l'annexe 2 du RSI"], ["12h45–14h00", "Analyse et évaluation du risque ; tableau des signaux de chaque groupe"], ["15h00–16h15", "Rédaction par groupe d'une note d'intelligence sur un cas fictif"], ["16h15–16h30", "Quiz du jour 3"]]
    },
    {
     "jour": 4,
