@@ -11,14 +11,14 @@ window.CONTENU = {
    {
     "jour": 1,
     "date": "2026-12-21",
-    "titre": "Les bases de l'IA et l'art du prompt",
-    "contenu": "Rappel bref des bases de l'IA et de la méthode du prompt en 5 lettres (R-T-C-C-I) ; prompts propres à la PHI (fiche signal, extraction, classement, traduction) ; bibliothèque commune de prompts."
+    "titre": "Diagnostic, bases de l'IA et usage responsable",
+    "contenu": "Lecture collective des résultats du test diagnostique (niveaux, points forts, lacunes, attentes) et constitution des groupes ; bases de l'IA et méthode du prompt en 5 lettres (R-T-C-C-I) ; éthique de l'IA et protection des données : loi 09-08 et rôle de la CNDP, confidentialité, biais et erreurs, validation humaine, charte d'usage responsable."
    },
    {
     "jour": 2,
     "date": "2026-12-22",
-    "titre": "Éthique de l'IA et protection des données personnelles",
-    "contenu": "Loi 09-08 et rôle de la CNDP ; règles de confidentialité ; biais et erreurs de l'IA ; validation humaine ; cas concrets et charte d'usage responsable de l'IA."
+    "titre": "Prompts appliqués à la PHI",
+    "contenu": "Prompts propres à la PHI : fiche signal, extraction d'informations, classement, traduction ; vérification des sorties et cas concrets de données sensibles ; bibliothèque commune de prompts du groupe."
    },
    {
     "jour": 3,
