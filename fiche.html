@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ma fiche · Formation PHI &amp; IA</title>
+<meta name="description" content="Fiche du participant : informations, groupe de travail et scores.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:920px">
+  <h2>Ma fiche</h2>
+  <p class="sous">Votre groupe de travail, vos scores et vos informations.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { C, $, esc, fmt, API, Moi, message, demanderCode, prenom } = App;
+  const photoOK = (p) => p && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p);
+  const rond = (p, cls = 'vignette') => `<span class="${cls}" aria-hidden="true" style="${photoOK(p) ? `background:#e6e9ee url('${p}') center / cover no-repeat` : ''}"></span>`;
+  const note = (n) => (n === null || n === undefined) ? '—' : fmt(n) + ' /20';
+  const options = (liste, v) => {
+    const l = v && !liste.includes(v) ? [v, ...liste] : liste;
+    return `<option value="">Choisir…</option>${l.map(s => `<option ${s === v ? 'selected' : ''}>${esc(s)}</option>`).join('')}`;
+  };
+
+  function afficher(F) {
+    const m = F.moi, g = F.groupe, d = F.diagnostic || {}, q = F.quiz || {};
+    const regions = ['Niveau central', ...(C.regions || []).filter(r => r !== 'Niveau central')];
+    $('#zone').innerHTML = `
+      <section class="carte" style="margin-bottom:var(--space-lg)">
+        <h3 style="margin-top:0">Mon groupe${g ? ` : ${esc(g.nom)}` : ''}</h3>
+        ${g ? `<ul class="grp-membres">${g.membres.map(x => `<li>${rond(x.photo)}<span><b>${esc(x.nom)}</b> ${esc(prenom(x.prenom))}${x.moi ? ' <span class="tag in">vous</span>' : ''}
+            <small style="display:block;color:var(--color-muted)">${esc([x.profession, x.region].filter(Boolean).join(', '))}</small></span></li>`).join('')}</ul>`
+          : '<p class="sous" style="margin:0">Vous n\'êtes pas encore dans un groupe. Le formateur répartit les participants après le diagnostic initial.</p>'}
+      </section>
+
+      <section class="carte" style="margin-bottom:var(--space-lg)">
+        <h3 style="margin-top:0">Mes scores</h3>
+        <div class="kpis">
+          <div class="kpi"><div class="v">${d.pre ? fmt(d.pre.note20) : '—'}</div><div class="l">Diagnostic initial /20${d.pre ? ` (${esc(d.pre.niveau)})` : ''}</div></div>
+          ${d.post ? `<div class="kpi"><div class="v">${fmt(d.post.note20)}</div><div class="l">Diagnostic final /20 (${esc(d.post.niveau)})</div></div>` : ''}
+          <div class="kpi"><div class="v">${q.score === null || q.score === undefined ? '—' : fmt(q.score)}</div><div class="l">Mes quiz, moyenne /20</div></div>
+          ${g ? `<div class="kpi"><div class="v">${g.score_quiz === null || g.score_quiz === undefined ? '—' : fmt(g.score_quiz)}</div><div class="l">Quiz de mon groupe, moyenne /20</div></div>` : ''}
+        </div>
+        ${q.detail && q.detail.length ? `<p class="sous" style="margin:var(--space-sm) 0 0">${q.detail.map(x => `Jour ${x.jour} : ${note(x.note20)}`).join(' · ')}</p>` : ''}
+        <p class="sous" style="margin:var(--space-sm) 0 0;font-size:var(--text-sm)">${d.pre ? '' : '<a href="diagnostic.html">Faites votre diagnostic initial</a>. '}La moyenne aux quiz compte chaque quiz déjà tenu ; un quiz manqué compte 0. Le score du groupe est la moyenne de ses membres.</p>
+      </section>
+
+      <form id="f" class="carte" novalidate>
+        <h3 style="margin-top:0">Mes informations</h3>
+        <div class="champ"><label>Photo de profil <span class="opt">(facultatif)</span></label>
+          <div class="photo-champ"><span class="photo-apercu" id="apercu" aria-hidden="true"></span>
+            <div><input type="file" id="photo" accept="image/*" aria-label="Choisir une photo">
+            <button type="button" class="btn petit sec ${photoOK(m.photo) ? '' : 'cache'}" id="photo-x" style="margin-top:6px">Retirer la photo</button></div></div></div>
+        <div class="ligne2">
+          <div class="champ"><label for="nom">Nom</label><input type="text" id="nom" maxlength="80" autocomplete="family-name" value="${esc(m.nom)}"></div>
+          <div class="champ"><label for="prenom">Prénom</label><input type="text" id="prenom" maxlength="80" autocomplete="given-name" value="${esc(m.prenom)}"></div>
+        </div>
+        <div class="champ"><label for="profession">Profession / fonction</label><input type="text" id="profession" maxlength="120" value="${esc(m.profession)}"></div>
+        <div class="ligne2">
+          <div class="champ"><label for="structure">Structure</label><select id="structure">${options(C.structures || [], m.structure)}</select></div>
+          <div class="champ"><label for="region">Région</label><select id="region">${options(regions, m.region)}</select></div>
+        </div>
+        <div class="ligne2">
+          <div class="champ"><label for="email">E-mail</label><input type="email" id="email" maxlength="160" autocomplete="email" value="${esc(m.email || '')}"></div>
+          <div class="champ"><label for="tel">Téléphone / WhatsApp <span class="opt">(facultatif)</span></label><input type="tel" id="tel" maxlength="40" autocomplete="tel" value="${esc(m.telephone || '')}"></div>
+        </div>
+        <p class="sous" style="font-size:var(--text-sm)">Code personnel : <b>${esc(m.code)}</b>. Changer de structure ou de région ne change pas votre groupe.</p>
+        <div id="m"></div>
+        <div class="actions"><button class="btn" id="go">Enregistrer</button></div>
+      </form>`;
+
+    let photo = photoOK(m.photo) ? m.photo : '';
+    const apercu = () => { $('#apercu').style.background = photo ? `#e6e9ee url('${photo}') center / cover no-repeat` : ''; $('#photo-x').classList.toggle('cache', !photo); };
+    apercu();
+    $('#photo').onchange = async (e) => {
+      try { photo = await App.photoJPEG(e.target.files[0]); apercu(); $('#m').innerHTML = ''; }
+      catch (err) { e.target.value = ''; message($('#m'), 'err', err.message); }
+    };
+    $('#photo-x').onclick = () => { photo = ''; $('#photo').value = ''; apercu(); };
+    $('#f').onsubmit = async (e) => {
+      e.preventDefault();
+      const p = { nom: $('#nom').value, prenom: $('#prenom').value, profession: $('#profession').value, structure: $('#structure').value,
+        region: $('#region').value, email: $('#email').value, telephone: $('#tel').value, photo };
+      if (!p.nom.trim() || !p.prenom.trim() || !p.profession.trim()) return message($('#m'), 'err', 'Nom, prénom et profession sont obligatoires.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(p.email.trim())) return message($('#m'), 'err', 'Indiquez une adresse e-mail valide.');
+      $('#go').disabled = true;
+      try { const F2 = await API.majFiche(Moi.code, p); afficher(F2); message($('#m'), 'ok', 'Vos informations sont enregistrées.'); }
+      catch (err) { message($('#m'), 'err', err.message); $('#go').disabled = false; }
+    };
+  }
+
+  demanderCode($('#zone'), async () => {
+    try { afficher(await API.maFiche(Moi.code)); }
+    catch (e) { message($('#zone'), 'err', /ma_fiche|schema cache/.test(e.message) ? 'La fiche sera disponible très bientôt.' : e.message); }
+  });
+});
+</script>
+</body></html>

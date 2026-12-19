@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     else if (l.dataset.date < auj) { t.className = 'tag'; t.textContent = 'Terminé'; }
   });
   if (!Moi.code && !API.adminEmail()) {
-    App.demanderCode($('#connexion'), (me) => { location.href = me.diagnostics?.pre ? 'quiz.html' : 'diagnostic.html'; });
+    App.demanderCode($('#connexion'), (me) => { location.href = me.diagnostics?.pre ? 'fiche.html' : 'diagnostic.html'; });
     $('#connexion .carte').insertAdjacentHTML('beforeend', '<p class="sous" style="margin:var(--space-sm) 0 0;font-size:var(--text-sm)">Vous êtes le formateur ? <a href="resultats.html">Connexion formateur</a></p>');
     if (location.hash === '#connexion') setTimeout(() => { $('#connexion').scrollIntoView({ block: 'center' }); $('#code')?.focus(); }, 50);
   }

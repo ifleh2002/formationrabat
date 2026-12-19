@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <script src="assets/content.js"></script><script src="assets/config.js"></script>
 
-<script src="assets/app.js"></script></head><body>
+<script src="assets/app.js"></script><script src="assets/repartition.js"></script></head><body>
 <main><div class="wrap">
   <div id="login" class="cache" style="max-width:460px;margin:20px auto">
     <h2>Espace formateur</h2>
@@ -96,7 +96,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const rg = rangs(lignes, 'finale'); lignes.forEach(l => (l.rang = rg.get(l.id) ?? null));
     const rj = {}; jours.forEach(j => { lignes.forEach(l => (l['_j' + j] = l.notesJour[j])); rj[j] = rangs(lignes, '_j' + j); });
-    return { jours, lignes, rj };
+    // score aux quiz pour les groupes : un quiz tenu et manqué compte 0
+    lignes.forEach(l => (l.scoreQuiz = tenus.length ? Math.round(10 * tenus.reduce((s, j) => s + (l.notesJour[j] ?? 0), 0) / tenus.length) / 10 : null));
+    return { jours, lignes, rj, tenus };
   }
 
   // ---------------------------------------------------------- rendu : tableau de bord
@@ -153,7 +155,27 @@ document.addEventListener('DOMContentLoaded', () => {
   function classement() {
     const { jours, lignes, rj } = R;
     let rows, entete, podium = '';
-    if (vueClass === 'gen') {
+    if (vueClass === 'diag') {
+      const avec = lignes.filter(l => l.pre).sort((a, b) => Number(b.pre.note20) - Number(a.pre.note20));
+      const rg = new Map(); avec.forEach((l, i) => rg.set(l.id, i && Number(avec[i - 1].pre.note20) === Number(l.pre.note20) ? rg.get(avec[i - 1].id) : i + 1));
+      const top = avec.slice(0, 3);
+      podium = podiumHTML(top, l => Number(l.pre.note20), l => rg.get(l.id), lignes.filter(l => !l.pre));
+      entete = `<tr><th>Rang</th><th>Nom</th><th>Groupe</th><th>Région</th><th class="num">IA /10</th><th class="num">Agentique /5</th><th class="num">Diagnostic initial /20</th><th>Niveau</th><th class="num">Diagnostic final</th></tr>`;
+      rows = avec.slice(3).map(l => `<tr><td>${rangHTML(rg.get(l.id))}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(nomGroupe(l.p.groupe_id))}</td><td>${esc(l.p.region || '')}</td>
+        <td class="num">${l.pre.score_ia ?? '—'}</td><td class="num">${l.pre.score_agentique ?? '—'}</td><td class="num"><b>${fmt(l.pre.note20)}</b></td><td>${esc(l.pre.niveau || '')}</td><td class="num">${l.post ? fmt(l.post.note20) : '—'}</td></tr>`).join('');
+    } else if (vueClass === 'grp') {
+      const G = D.groupes.map(g => { const m = lignes.filter(l => l.p.groupe_id === g.id);
+        return { g, n: m.length, quiz: moyenne(m.map(l => l.scoreQuiz)), diag: moyenne(m.filter(l => l.pre).map(l => Number(l.pre.note20))), nDiag: m.filter(l => l.pre).length,
+          meilleur: m.filter(l => l.scoreQuiz !== null).sort((a, b) => b.scoreQuiz - a.scoreQuiz)[0] }; }).filter(x => x.n);
+      const tries = G.slice().sort((a, b) => (b.quiz ?? -1) - (a.quiz ?? -1) || (b.diag ?? -1) - (a.diag ?? -1));
+      podium = '';
+      entete = `<tr><th>Rang</th><th>Groupe</th><th class="num">Membres</th><th class="num">Moy. quiz /20</th><th class="num">Moy. diagnostic initial /20</th><th>Meilleur aux quiz</th></tr>`;
+      const rgG = []; tries.forEach((x, i) => rgG.push(x.quiz === null ? null : i && tries[i - 1].quiz === x.quiz ? rgG[i - 1] : i + 1));
+      rows = tries.map((x, i) => `<tr><td>${rangHTML(rgG[i])}</td><td><b>${esc(x.g.nom)}</b></td><td class="num">${x.n}</td>
+        <td class="num"><b>${fmt(x.quiz)}</b></td><td class="num">${fmt(x.diag)}${x.nDiag < x.n ? ` <small>(${x.nDiag}/${x.n})</small>` : ''}</td>
+        <td>${x.meilleur ? esc(x.meilleur.p.nom) + ' ' + esc(x.meilleur.p.prenom) + ' (' + fmt(x.meilleur.scoreQuiz) + ')' : '—'}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="sous">Aucun groupe avec des membres pour le moment.</td></tr>';
+    } else if (vueClass === 'gen') {
       rows = lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9) || a.p.nom.localeCompare(b.p.nom));
       const top = rows.filter(l => l.rang !== null && l.rang !== undefined && l.finale !== null).slice(0, 3);
       const autres = rows.filter(l => !top.includes(l));
@@ -173,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
       entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th><th>Structure</th><th class="num">Note du jour /20</th><th>Mention</th></tr>`;
       rows = rows.map(l => `<tr><td>${rangHTML(r.get(l.id))}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td class="num"><b>${fmt(l.notesJour[j])}</b></td><td>${esc(mention(l.notesJour[j]))}</td></tr>`).join('');
     }
-    sec('class').innerHTML = `<div class="actions" style="margin:0 0 14px">${[['gen', 'Classement général'], ...jours.map(j => [String(j), 'Jour ' + j])].map(([k, t]) => `<button class="btn petit ${vueClass === k ? '' : 'sec'}" data-v="${k}">${t}</button>`).join('')}</div>
+    sec('class').innerHTML = `<div class="actions" style="margin:0 0 14px">${[['gen', 'Classement général'], ['diag', 'Diagnostic initial'], ['grp', 'Groupes'], ...jours.map(j => [String(j), 'Jour ' + j])].map(([k, t]) => `<button class="btn petit ${vueClass === k ? '' : 'sec'}" data-v="${k}">${t}</button>`).join('')}</div>
       ${podium}${!rows ? '' : `${podium ? '<h3 class="suite-class">Suite du classement</h3>' : ''}<div class="table-wrap"><table><thead>${entete}</thead><tbody>${rows || '<tr><td colspan="12" class="sous">Aucune note pour le moment.</td></tr>'}</tbody></table></div>`}
       <p class="sous" style="margin-top:var(--space-sm)">${esc(C.bareme.note_finale)} Mentions : ${C.bareme.mentions.map(m => `${m.mention} ≥ ${m.min}`).join(', ')}.</p>`;
     $$('[data-v]', sec('class')).forEach(b => b.onclick = () => { vueClass = b.dataset.v; classement(); });
@@ -293,8 +315,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <form id="f-grp-n" class="grp-ligne"><label for="grp-n">Créer</label><input type="number" id="grp-n" min="1" max="40" value="${D.groupes.length ? 1 : 7}" style="width:5.5rem"><span>groupe(s) numérotés</span><button class="btn petit">Créer</button></form>
         <form id="f-grp-nom" class="grp-ligne"><label for="grp-nom">ou un groupe nommé</label><input type="text" id="grp-nom" maxlength="60" placeholder="Ex. Groupe Oriental"><button class="btn petit sec">Ajouter</button></form>
         ${D.groupes.length && sans.length ? `<div class="grp-ligne"><button class="btn petit" id="grp-auto">Répartir les ${sans.length} inscrit(s) sans groupe</button><span class="sous" style="margin:0;font-size:var(--text-sm)">dans les groupes les moins remplis, en mélangeant les structures</span></div>` : ''}
+        <div class="grp-ligne"><label for="grp-k">Répartition équilibrée en</label><input type="number" id="grp-k" min="2" max="20" value="${grpK}" style="width:5.5rem"><span>groupes</span><button class="btn petit" id="grp-equi">Proposer une répartition</button></div>
+        <p class="sous" style="margin:0;font-size:var(--text-sm)">Régions et structures différentes dans chaque groupe, moyennes au diagnostic initial et usage de l'IA équilibrés entre groupes. Rien n'est modifié avant « Appliquer ».</p>
+        <div id="grp-prop"></div>
         <div id="m-grp"></div></div>
-      ${D.groupes.length ? '' : '<p class="sous">Aucun groupe pour le moment. La formation prévoit 7 groupes de 4 : créez-les ci-dessus.</p>'}
+      ${D.groupes.length ? '' : '<p class="sous">Aucun groupe pour le moment. Utilisez la répartition équilibrée (6 groupes de 6) ou créez des groupes ci-dessus.</p>'}
       <div class="grp-grille">${D.groupes.map(g => { const m = membres(g.id); return `<div class="grp-carte">
           <div class="grp-tete"><input type="text" class="grp-titre" data-renom="${g.id}" value="${esc(g.nom)}" maxlength="60" aria-label="Nom du groupe"><span class="tag">${m.length}</span>
           <button class="btn petit danger" data-delg="${g.id}" title="Supprimer le groupe (les inscrits deviennent « sans groupe »)">Supprimer</button></div>
@@ -331,7 +356,55 @@ document.addEventListener('DOMContentLoaded', () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
       try { await API.deleteGroupe(b.dataset.delg); await charger(); } catch (x) { err(x); }
     });
+    $('#grp-equi').onclick = () => proposerRepartition();
     brancherChoixGroupe(sec('grp'));
+  }
+
+  // Répartition équilibrée : proposition calculée dans le navigateur, appliquée seulement sur confirmation.
+  let grpK = 6;
+  function proposerRepartition() {
+    const k = Math.max(2, Math.min(20, Number($('#grp-k').value) || 6)); grpK = k;
+    const freq = (C.profil.find(x => x.id === 'frequence_ia') || {}).options || [];
+    const pre = (id) => D.diagnostics.find(x => x.participant_id === id && x.phase === 'pre');
+    const personnes = D.participants.map(p => { const d = pre(p.id); const i = d ? freq.indexOf(d.profil?.frequence_ia) : -1;
+      return { id: p.id, region: p.region, structure: p.structure, score: d ? Number(d.note20) : null, ia: i >= 0 ? i : null }; });
+    if (personnes.length < k) return message($('#m-grp'), 'err', `Il faut au moins ${k} inscrits pour former ${k} groupes.`);
+    const R2 = Repartition.repartir(personnes, k);
+    const cibles = D.groupes.slice(0, k);
+    const pris = new Set(D.groupes.map(g => g.nom)); let num = 1;
+    const noms = R2.groupes.map((_, i) => { if (cibles[i]) return cibles[i].nom; while (pris.has('Groupe ' + num)) num++; pris.add('Groupe ' + num); return 'Groupe ' + num + ' (à créer)'; });
+    const parId = Object.fromEntries(D.participants.map(p => [p.id, p]));
+    const sansDiag = personnes.filter(p => p.score === null).length;
+    const iaTxt = (v) => v === null ? '—' : (freq[Math.round(v)] || fmt(v));
+    $('#grp-prop').innerHTML = `<div class="carte" style="margin-top:var(--space-sm)">
+      <h3 style="margin-top:0">Proposition : ${k} groupes</h3>
+      ${sansDiag ? `<p class="msg info">${sansDiag} inscrit(s) sans diagnostic initial : placés avec la note moyenne. Mieux vaut répartir après le diagnostic.</p>` : ''}
+      <div class="table-wrap"><table><thead><tr><th>Groupe</th><th class="num">Effectif</th><th class="num">Moy. diagnostic</th><th>Usage IA moyen</th><th class="num">Régions en double</th><th class="num">Structures en double</th><th>Membres</th></tr></thead><tbody>
+      ${R2.groupes.map((g, i) => `<tr><td><b>${esc(noms[i])}</b></td><td class="num">${g.ids.length}</td><td class="num">${fmt(g.score)}</td><td>${esc(iaTxt(g.ia))}</td>
+        <td class="num">${g.regionsDoublons}</td><td class="num">${g.structuresDoublons}</td>
+        <td style="font-size:var(--text-sm);min-width:24rem">${g.ids.map(id => esc(parId[id].nom) + ' ' + esc(App.prenom(parId[id].prenom)) + (parId[id].region ? ` <small>(${esc(parId[id].region)})</small>` : '')).join(', ')}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="sous" style="font-size:var(--text-sm)">« Appliquer » remplace les groupes actuels de tous les inscrits${D.groupes.length > k ? ` ; les groupes au-delà du ${k}e resteront vides` : ''}.</p>
+      <div class="actions"><button class="btn" id="grp-appl">Appliquer</button><button class="btn sec" id="grp-autre">Autre proposition</button><button class="btn sec" id="grp-annul">Annuler</button></div></div>`;
+    $('#grp-autre').onclick = () => proposerRepartition();
+    $('#grp-annul').onclick = () => { $('#grp-prop').innerHTML = ''; };
+    $('#grp-appl').onclick = async (e) => {
+      e.target.disabled = true; $('#grp-autre').disabled = true;
+      try {
+        const manque = R2.groupes.length - cibles.length;
+        if (manque > 0) {
+          let ordre = D.groupes.reduce((m, g) => Math.max(m, g.ordre || 0), 0);
+          await API.addGroupes(noms.slice(cibles.length).map(n => ({ nom: n.replace(' (à créer)', ''), ordre: ++ordre })));
+          D.groupes = await API.select('groupes', 'select=*&order=ordre,nom');
+        }
+        const ids = noms.map(n => D.groupes.find(g => g.nom === n.replace(' (à créer)', '')).id);
+        const changes = [];
+        R2.groupes.forEach((g, i) => g.ids.forEach(pid => { if (parId[pid].groupe_id !== ids[i]) changes.push([pid, ids[i]]); }));
+        for (let i = 0; i < changes.length; i += 6) await Promise.all(changes.slice(i, i + 6).map(([pid, gid]) => API.setGroupe(pid, gid)));
+        await charger();
+        message($('#m-grp'), 'ok', `Répartition appliquée : ${changes.length} inscrit(s) placé(s) dans ${k} groupes.`);
+      } catch (x) { await charger().catch(() => {}); message($('#m-grp'), 'err', x.message); }
+    };
   }
 
   // ---------------------------------------------------------- messagerie

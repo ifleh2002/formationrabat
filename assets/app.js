@@ -61,6 +61,8 @@
     config() { return this.rpc('public_config'); },
     register(p) { return this.rpc('register', { p }); },
     whoami(code) { return this.rpc('whoami', { p_code: code }); },
+    maFiche(code) { return this.rpc('ma_fiche', { p_code: code }); },
+    majFiche(code, p) { return this.rpc('maj_fiche', { p_code: code, p }); },
     getTest(code, phase) { return this.rpc('get_test', { p_code: code, p_phase: phase }); },
     submitDiagnostic(code, phase, profil, autoeval, reponses) { return this.rpc('submit_diagnostic', { p_code: code, p_phase: phase, p_profil: profil, p_autoeval: autoeval, p_reponses: reponses }); },
     getQuiz(code, id) { return this.rpc('get_quiz', { p_code: code, p_quiz: id }); },
@@ -157,14 +159,14 @@
 
   // ------------------------------------------------------------ mise en page commune
   const PAGES = [
-    ['index.html', 'Accueil'], ['diagnostic.html', 'Diagnostic'],
+    ['index.html', 'Accueil'], ['fiche.html', 'Ma fiche'], ['diagnostic.html', 'Diagnostic'],
     ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
   ];
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');
     const formateur = !!API.adminEmail();
     const connecte = formateur || !!Moi.code;
-    const pages = formateur ? [...PAGES, ['resultats.html', 'Espace formateur']] : connecte ? PAGES : [];
+    const pages = formateur ? [...PAGES.filter(([h]) => h !== 'fiche.html'), ['resultats.html', 'Espace formateur']] : connecte ? PAGES : [];
     const nav = pages.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
     if (formateur && Moi.code) LS.removeItem('phi_code'); // le formateur ne porte jamais l'identité d'un participant
     const code = formateur ? '' : Moi.code;
@@ -175,7 +177,7 @@
       : code
       ? `<details class="profil"><summary aria-label="Mon profil"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">${esc(code)}</span></summary>
           <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Participant</b><span>Code personnel : <b>${esc(code)}</b></span></p>
-          <a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
+          <a href="fiche.html">Ma fiche</a><a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
       : `<a class="lien-connexion" href="index.html#connexion">Se connecter</a>${here === 'inscription.html' ? '' : `<a class="cta" href="inscription.html">M'inscrire</a>`}`;
     const head = document.createElement('header'); head.className = 'top';
     head.innerHTML = `<div class="wrap"><a class="brand" href="index.html">Formation PHI et IA<small>${esc(C.formation?.lieu || '')}, ${esc(C.formation?.dates || '')}</small></a>
