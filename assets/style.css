@@ -366,3 +366,22 @@ details.atel > summary { cursor: pointer; display: flex; justify-content: space-
 .atelier-p textarea { width: 100%; min-height: 7rem; }
 .atelier-p .q-lab { font-weight: 600; margin-bottom: var(--space-2xs); }
 .atelier-p .lecture { background: var(--color-paper-3); border-radius: var(--radius-ctl); padding: var(--space-xs) var(--space-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Évaluation de la journée (fenêtre) */
+dialog.dlg-eval { border: 0; border-radius: var(--radius-ctl); padding: var(--space-md) var(--space-lg); width: min(36rem, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: var(--color-paper); color: var(--color-ink); box-shadow: 0 18px 50px rgba(0,0,0,.25); }
+dialog.dlg-eval::backdrop { background: rgba(10, 20, 35, .55); }
+dialog.dlg-eval h3 { margin-top: 0; }
+.etoiles { border: 0; padding: 0; margin: 0 0 var(--space-sm); }
+.etoiles legend { font-weight: 600; font-size: var(--text-sm); margin-bottom: var(--space-2xs); }
+.etoiles .rangee { display: flex; gap: 6px; }
+.etoiles label { position: relative; }
+.etoiles input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.etoiles span { display: inline-flex; width: 2.5rem; height: 2.25rem; align-items: center; justify-content: center; border-radius: var(--radius-ctl); border: var(--rule-hair) solid var(--color-rule); font-weight: 700; background: var(--color-paper); }
+.etoiles input:checked + span { background: var(--color-brand); color: var(--color-on-brand); border-color: var(--color-brand); }
+.etoiles input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.echelle-leg { font-size: var(--text-xs); margin: 0 0 var(--space-sm); }
+/* Évaluations : espace formateur */
+.eval-barre { display: grid; grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr) 3.5rem; gap: var(--space-sm); align-items: center; margin: 4px 0; font-size: var(--text-sm); }
+.eval-barre .fond { height: 10px; border-radius: 6px; background: var(--color-paper-3); overflow: hidden; }
+.eval-barre .plein { height: 100%; background: var(--color-brand); }
+.eval-com { margin: 0; padding-left: 1.2em; } .eval-com li { margin-bottom: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

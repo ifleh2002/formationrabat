@@ -31,7 +31,7 @@
     </div>
     <div class="onglets" id="tabs">
       <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Quiz et diagnostic</button><button data-t="fiche">Fiche participant</button>
-      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="ateliers">Ateliers</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
+      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="ateliers">Ateliers</button><button data-t="evals">Évaluations</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
     </div>
     <section data-p="bord"></section>
     <section data-p="class" class="cache"></section>
@@ -40,6 +40,7 @@
     <section data-p="part" class="cache"></section>
     <section data-p="grp" class="cache"></section>
     <section data-p="ateliers" class="cache"></section>
+    <section data-p="evals" class="cache"></section>
     <section data-p="msg" class="cache"></section>
     <section data-p="pilot" class="cache"></section>
     <section data-p="docs" class="cache"></section>
@@ -618,6 +619,25 @@ ${blocs || '(aucune réponse)'}`;
   }
 
 
+  // ---------------------------------------------------------- évaluations des journées (anonymes)
+  function evaluationsVue() {
+    const z = sec('evals');
+    if (D.evaluations === null) { z.innerHTML = '<p class="msg info">Les évaluations seront disponibles dès que le script <b>migration-evaluations.sql</b> aura été lancé dans Supabase (SQL Editor).</p>'; return; }
+    const quizFaits = (j) => new Set(D.attempts.filter(a => Number((String(a.quiz_id).match(/(\d+)/) || [])[1]) === j).map(a => a.participant_id)).size;
+    const jours = [1, 2, 3, 4];
+    z.innerHTML = `<p class="sous" style="margin-top:0">Après le quiz du jour, chaque participant est invité par une fenêtre à évaluer la journée et le formateur (notes de 1 à 5). Les réponses sont affichées sans nom.</p>` + jours.map(j => {
+      const l = D.evaluations.filter(e => e.jour === j);
+      if (!l.length) return `<div class="carte" style="margin-bottom:var(--space-md)"><h3 style="margin:0">Jour ${j}</h3><p class="sous" style="margin:6px 0 0">Aucune évaluation pour le moment${quizFaits(j) ? ` (${quizFaits(j)} quiz faits)` : ''}.</p></div>`;
+      const moyC = (k) => { const v = l.map(e => Number(e.notes?.[k])).filter(x => x >= 1); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+      const glob = moyC('globale');
+      const com = (k) => l.map(e => e[k]).filter(Boolean);
+      return `<div class="carte" style="margin-bottom:var(--space-md)"><h3 style="margin-top:0">Jour ${j} <span class="tag">${l.length} évaluation(s) sur ${quizFaits(j)} quiz faits</span>${glob !== null ? ` <span class="tag in">globale ${fmt(glob)}/5</span>` : ''}</h3>
+        ${App.CRITERES_EVAL.map(([k, lib]) => { const m = moyC(k); return `<div class="eval-barre"><span>${esc(lib)}</span><span class="fond"><span class="plein" style="width:${m === null ? 0 : (m / 5) * 100}%"></span></span><b>${m === null ? '—' : fmt(m)}</b></div>`; }).join('')}
+        <div class="deux" style="margin-top:var(--space-md)"><div><h4 style="margin:0 0 6px">Ce qui a le plus servi</h4>${com('points_forts').length ? `<ul class="eval-com">${com('points_forts').map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="sous">—</p>'}</div>
+        <div><h4 style="margin:0 0 6px">À améliorer</h4>${com('a_ameliorer').length ? `<ul class="eval-com">${com('a_ameliorer').map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="sous">—</p>'}</div></div></div>`;
+    }).join('');
+  }
+
   function participants() {
     const f = filtre.toLowerCase();
     const liste = R.lignes.filter(l => !f || [l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.code].join(' ').toLowerCase().includes(f));
@@ -768,7 +788,7 @@ ${blocs || '(aucune réponse)'}`;
     try { D = await API.adminData(); }
     catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
     $('#login').classList.add('cache'); $('#app').classList.remove('cache');
-    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); ateliersVue(); messagerie(); pilotage(); documents();
+    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); ateliersVue(); evaluationsVue(); messagerie(); pilotage(); documents();
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();

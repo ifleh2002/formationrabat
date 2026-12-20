@@ -60,6 +60,9 @@ document.addEventListener('DOMContentLoaded', () => {
         form.insertAdjacentHTML('beforeend', '<div class="actions"><button type="button" class="btn" id="fin">Voir mes quiz</button></div>');
         $('#fin').onclick = () => liste(me);
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Juste après le quiz : invitation à évaluer la journée et le formateur (si pas encore fait).
+        const jour = Number((String(id).match(/(\d+)/) || [])[1]);
+        if (jour) API.mesEvaluations(me.code).then(f => { if (!(f || []).includes(jour)) setTimeout(() => App.evaluerJournee(me.code, jour, { apresQuiz: true }), 2500); }).catch(() => {});
       } catch (err) { message($('#m'), 'err', err.message); $('#go').disabled = false; }
     };
   };

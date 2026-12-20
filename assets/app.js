@@ -93,14 +93,15 @@
     },
     logout() { SS.removeItem('phi_admin'); },
     async adminData() {
-      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports] = await Promise.all([
+      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports, evaluations] = await Promise.all([
         this.select('participants', 'select=*&order=created_at'), this.select('diagnostics'), this.select('quiz_attempts'),
         this.select('quizzes', 'select=*&order=jour,ordre'), this.select('questions', 'select=*&order=ordre'),
         this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at'), this.select('groupes', 'select=*&order=ordre,nom'),
         this.select('messages', 'select=*&order=created_at.desc').catch(() => null), this.select('message_dest', 'select=message_id,participant_id,lu_at,email_statut').catch(() => []),
         this.select('ateliers', 'select=*&order=jour,ordre,created_at').catch(() => null), this.select('rapporteurs').catch(() => []),
-        this.select('atelier_reponses', 'select=*&order=updated_at').catch(() => []), this.select('atelier_rapports').catch(() => [])]);
-      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports };
+        this.select('atelier_reponses', 'select=*&order=updated_at').catch(() => []), this.select('atelier_rapports').catch(() => []),
+        this.select('evaluations_jour', 'select=jour,notes,points_forts,a_ameliorer,created_at&order=created_at').catch(() => null)]);
+      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports, evaluations };
     },
     setQuizOpen(id, ouvert) { return this._req(`/rest/v1/quizzes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ouvert }) }); },
     setSetting(key, value) { return this._req('/rest/v1/settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, value }) }); },
@@ -149,6 +150,9 @@
       return this._req(`/rest/v1/messages?id=eq.${m.id}`, { method: 'DELETE' });
     },
     mesMessages(code) { return this.rpc('mes_messages', { p_code: code }); },
+    // ---- évaluation de la journée
+    mesEvaluations(code) { return this.rpc('mes_evaluations', { p_code: code }); },
+    evaluerJour(code, jour, notes, forts, ameliorer) { return this.rpc('evaluer_jour', { p_code: code, p_jour: jour, p_notes: notes, p_forts: forts, p_ameliorer: ameliorer }); },
     // ---- ateliers
     mesAteliers(code) { return this.rpc('mes_ateliers', { p_code: code }); },
     repondreAtelier(code, id, reponses) { return this.rpc('repondre_atelier', { p_code: code, p_atelier: id, p_reponses: reponses }); },
@@ -224,6 +228,7 @@
           r.innerHTML = `<div class="wrap"><p><b>${esc(prenom(me.prenom))}, commencez par le diagnostic initial.</b> Il évalue votre niveau en IA pour que le formateur adapte le cadrage de la formation. Environ 10 minutes, ce n'est pas un examen.</p><a class="btn petit" href="diagnostic.html">Faire mon diagnostic</a></div>`;
           head.after(r);
         }
+        if (here !== 'quiz.html') rappelEvaluation(code, me);
         if (me.photo && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(me.photo)) { const av = $('.avatar', head); av.classList.add('photo'); av.style.backgroundImage = `url("${me.photo}")`; }
       }).catch(() => {});
     }
@@ -236,6 +241,60 @@
     const f = document.createElement('footer');
     f.innerHTML = `<div class="wrap"><p>${esc(C.formation?.titre || '')}. Formation conçue et animée par ${esc(C.formation?.organisme || '')}, formateur senior ${esc(C.formation?.formateur || '')}.</p><div class="pied-logos"><img src="assets/logo-ministere.png" alt="Ministère de la Santé et de la Protection sociale" width="74" height="60"><img src="assets/logo-eclisse.png" alt="Eclisse.com" width="60" height="44"></div><a class="acces-formateur" href="resultats.html">Accès formateur</a></div>`;
     document.body.append(f);
+  }
+
+  // ------------------------------------------------------------ évaluation de la journée (fenêtre après le quiz)
+  const CRITERES_EVAL = [
+    ['globale', 'Appréciation globale de la journée'],
+    ['utilite', 'Utilité du contenu pour mon travail'],
+    ['exercices', 'Intérêt des ateliers et exercices'],
+    ['formateur_clarte', 'Clarté des explications du formateur'],
+    ['formateur_ecoute', 'Disponibilité et écoute du formateur'],
+    ['rythme', 'Rythme et organisation de la journée'],
+  ];
+  const NIVEAUX_EVAL = ['', 'Pas du tout satisfait', 'Peu satisfait', 'Moyennement satisfait', 'Satisfait', 'Très satisfait'];
+  function evaluerJournee(code, jour, opts = {}) {
+    if (!code || !jour || document.getElementById('dlg-eval')) return;
+    const d = document.createElement('dialog'); d.id = 'dlg-eval'; d.className = 'dlg-eval'; d.setAttribute('aria-labelledby', 'eval-titre');
+    d.innerHTML = `<form method="dialog" id="f-eval" novalidate>
+      <h3 id="eval-titre" tabindex="-1" autofocus>Évaluez la journée ${jour}</h3>
+      <p class="sous" style="margin-top:0">${opts.apresQuiz ? 'Merci pour votre quiz ! ' : ''}Une minute pour dire ce que vous avez pensé de la journée et du formateur. Vos réponses sont <b>anonymes</b> pour le formateur.</p>
+      <p class="sous echelle-leg">Notes de 1 (pas du tout satisfait) à 5 (très satisfait).</p>
+      ${CRITERES_EVAL.map(([k, l]) => `<fieldset class="etoiles"><legend>${esc(l)}</legend><div class="rangee">${[1, 2, 3, 4, 5].map(n =>
+        `<label title="${NIVEAUX_EVAL[n]}"><input type="radio" name="ev-${k}" value="${n}"><span>${n}</span></label>`).join('')}</div></fieldset>`).join('')}
+      <div class="champ"><label for="ev-forts">Ce qui vous a le plus servi aujourd'hui (facultatif)</label><textarea id="ev-forts" rows="2" maxlength="3000"></textarea></div>
+      <div class="champ"><label for="ev-amel">Ce qu'il faudrait améliorer (facultatif)</label><textarea id="ev-amel" rows="2" maxlength="3000"></textarea></div>
+      <div id="m-eval"></div>
+      <div class="actions"><button class="btn" value="ok" id="ev-go">Envoyer mon évaluation</button><button class="btn sec" value="plus-tard" id="ev-tard" formnovalidate>Plus tard</button></div></form>`;
+    document.body.append(d);
+    const fermer = () => { d.close(); d.remove(); };
+    $('#ev-tard', d).onclick = (e) => { e.preventDefault(); SS.setItem('phi_eval_tard_' + jour, '1'); fermer(); };
+    d.addEventListener('cancel', () => { SS.setItem('phi_eval_tard_' + jour, '1'); d.remove(); });
+    $('#f-eval', d).onsubmit = async (e) => {
+      e.preventDefault();
+      const notes = {}; CRITERES_EVAL.forEach(([k]) => { const c = $(`input[name="ev-${k}"]:checked`, d); if (c) notes[k] = Number(c.value); });
+      if (Object.keys(notes).length < CRITERES_EVAL.length) return message($('#m-eval', d), 'err', 'Donnez une note (de 1 à 5) à chaque ligne.');
+      $('#ev-go', d).disabled = true;
+      try {
+        await API.evaluerJour(code, jour, notes, $('#ev-forts', d).value, $('#ev-amel', d).value);
+        $('#f-eval', d).innerHTML = `<h3>Merci !</h3><p>Votre évaluation de la journée ${jour} est enregistrée.</p><div class="actions"><button class="btn" value="ok">Fermer</button></div>`;
+        $('#f-eval', d).onsubmit = (ev) => { ev.preventDefault(); fermer(); };
+      } catch (err) {
+        if (/déjà évalué/.test(err.message)) { fermer(); return; }
+        message($('#m-eval', d), 'err', /evaluer_jour|schema cache|Could not find/.test(err.message) ? "L'évaluation n'est pas encore disponible : réessayez plus tard." : err.message);
+        $('#ev-go', d).disabled = false;
+      }
+    };
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  // Rappel : premier jour dont le quiz est fait mais pas l'évaluation (sauf « Plus tard » dans cette session).
+  async function rappelEvaluation(code, me) {
+    const jours = Object.keys(me.quiz || {}).map(id => Number((String(id).match(/(\d+)/) || [])[1])).filter(Boolean).sort();
+    if (!jours.length) return;
+    let faits = [];
+    try { faits = await API.mesEvaluations(code) || []; } catch (e) { return; }
+    const j = jours.find(x => !faits.includes(x) && !SS.getItem('phi_eval_tard_' + x));
+    if (j) evaluerJournee(code, j);
   }
 
   function message(el, type, text) { el.innerHTML = `<div class="msg ${type}">${esc(text)}</div>`; }
@@ -330,7 +389,7 @@
     });
   }
 
-  window.App = { photoJPEG, C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
+  window.App = { evaluerJournee, CRITERES_EVAL, photoJPEG, C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
   const PUBLIQUES = ['index.html', 'inscription.html', 'resultats.html'];
   const ICI = location.pathname.split('/').pop() || 'index.html';
   if (API.adminEmail() && PAGES_PARTICIPANT.includes(ICI)) { // pages de participant : le formateur est renvoyé vers son espace
