@@ -93,12 +93,14 @@
     },
     logout() { SS.removeItem('phi_admin'); },
     async adminData() {
-      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest] = await Promise.all([
+      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports] = await Promise.all([
         this.select('participants', 'select=*&order=created_at'), this.select('diagnostics'), this.select('quiz_attempts'),
         this.select('quizzes', 'select=*&order=jour,ordre'), this.select('questions', 'select=*&order=ordre'),
         this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at'), this.select('groupes', 'select=*&order=ordre,nom'),
-        this.select('messages', 'select=*&order=created_at.desc').catch(() => null), this.select('message_dest', 'select=message_id,participant_id,lu_at,email_statut').catch(() => [])]);
-      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest };
+        this.select('messages', 'select=*&order=created_at.desc').catch(() => null), this.select('message_dest', 'select=message_id,participant_id,lu_at,email_statut').catch(() => []),
+        this.select('ateliers', 'select=*&order=jour,ordre,created_at').catch(() => null), this.select('rapporteurs').catch(() => []),
+        this.select('atelier_reponses', 'select=*&order=updated_at').catch(() => []), this.select('atelier_rapports').catch(() => [])]);
+      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports };
     },
     setQuizOpen(id, ouvert) { return this._req(`/rest/v1/quizzes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ouvert }) }); },
     setSetting(key, value) { return this._req('/rest/v1/settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, value }) }); },
@@ -147,6 +149,22 @@
       return this._req(`/rest/v1/messages?id=eq.${m.id}`, { method: 'DELETE' });
     },
     mesMessages(code) { return this.rpc('mes_messages', { p_code: code }); },
+    // ---- ateliers
+    mesAteliers(code) { return this.rpc('mes_ateliers', { p_code: code }); },
+    repondreAtelier(code, id, reponses) { return this.rpc('repondre_atelier', { p_code: code, p_atelier: id, p_reponses: reponses }); },
+    async saveAtelier(a) {
+      const corps = { jour: a.jour, titre: a.titre, consigne: a.consigne, questions: a.questions, mode: a.mode, ouvert: !!a.ouvert };
+      if (a.id) return this._req(`/rest/v1/ateliers?id=eq.${a.id}`, { method: 'PATCH', body: JSON.stringify(corps) });
+      return this._req('/rest/v1/ateliers', { method: 'POST', body: JSON.stringify(corps) });
+    },
+    setAtelier(id, champs) { return this._req(`/rest/v1/ateliers?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(champs) }); },
+    deleteAtelier(id) { return this._req(`/rest/v1/ateliers?id=eq.${id}`, { method: 'DELETE' }); },
+    setRapporteur(gid, jour, pid) {
+      if (!pid) return this._req(`/rest/v1/rapporteurs?groupe_id=eq.${gid}&jour=eq.${jour}`, { method: 'DELETE' });
+      return this._req('/rest/v1/rapporteurs', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ groupe_id: gid, jour, participant_id: pid }) });
+    },
+    deleteReponse(id) { return this._req(`/rest/v1/atelier_reponses?id=eq.${id}`, { method: 'DELETE' }); },
+    genererRapport(atelier_id) { return this._req('/functions/v1/rapport-atelier', { method: 'POST', body: JSON.stringify({ atelier_id }) }); },
     messageLu(code, id) { return this.rpc('message_lu', { p_code: code, p_id: id }); },
     async lienPieceJointe(path) {
       const r = await this._req(`/storage/v1/object/sign/messages/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', body: JSON.stringify({ expiresIn: 21600 }) });
@@ -160,24 +178,27 @@
   // ------------------------------------------------------------ mise en page commune
   const PAGES = [
     ['index.html', 'Accueil'], ['fiche.html', 'Ma fiche'], ['diagnostic.html', 'Diagnostic'],
-    ['quiz.html', 'Quiz'], ['documents.html', 'Documents'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
+    ['quiz.html', 'Quiz'], ['ateliers.html', 'Ateliers'], ['documents.html', 'Documents'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
   ];
+  // Le formateur ne passe ni diagnostic ni quiz : son menu ne garde que les pages communes et son espace.
+  const PAGES_FORMATEUR = [['index.html', 'Accueil'], ['resultats.html', 'Espace formateur'], ['documents.html', 'Documents'], ['visio.html', 'Visio']];
+  const PAGES_PARTICIPANT = ['fiche.html', 'diagnostic.html', 'quiz.html', 'ateliers.html', 'messages.html'];
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');
     const formateur = !!API.adminEmail();
     const connecte = formateur || !!Moi.code;
-    const pages = formateur ? [...PAGES.filter(([h]) => h !== 'fiche.html'), ['resultats.html', 'Espace formateur']] : connecte ? PAGES : [];
+    const pages = formateur ? PAGES_FORMATEUR : connecte ? PAGES : [];
     const nav = pages.map(([h, t]) => `<a href="${h}" class="${h === here ? 'actif' : ''}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
     if (formateur && Moi.code) LS.removeItem('phi_code'); // le formateur ne porte jamais l'identité d'un participant
     const code = formateur ? '' : Moi.code;
     const droite = formateur
       ? `<details class="profil formateur"><summary aria-label="Profil formateur"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">Formateur</span></summary>
           <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Formateur</b><span>${esc(API.adminEmail())}</span></p>
-          <a href="resultats.html">Espace formateur</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
+          <a href="resultats.html">Espace formateur</a><a href="resultats.html#ateliers">Ateliers et rapporteurs</a><a href="resultats.html#msg">Messages aux participants</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
       : code
       ? `<details class="profil"><summary aria-label="Mon profil"><span class="avatar" aria-hidden="true"></span><span class="nom-profil">${esc(code)}</span></summary>
           <div class="profil-menu"><p class="qui"><b class="nom-profil-long">Participant</b><span>Code personnel : <b>${esc(code)}</b></span></p>
-          <a href="fiche.html">Ma fiche</a><a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
+          <a href="fiche.html">Ma fiche</a><a href="diagnostic.html">Mon diagnostic</a><a href="quiz.html">Mes quiz</a><a href="ateliers.html">Mes ateliers</a><button type="button" class="deconnexion">Se déconnecter</button></div></details>`
       : `<a class="lien-connexion" href="index.html#connexion">Se connecter</a>${here === 'inscription.html' ? '' : `<a class="cta" href="inscription.html">M'inscrire</a>`}`;
     const head = document.createElement('header'); head.className = 'top';
     head.innerHTML = `<div class="wrap"><a class="brand" href="index.html">Formation PHI et IA<small>${esc(C.formation?.lieu || '')}, ${esc(C.formation?.dates || '')}</small></a>
@@ -312,7 +333,10 @@
   window.App = { photoJPEG, C, CFG, DEMO, API, Moi, $, $$, esc, prenom, fmt, norm, mention, niveau, layout, message, demanderCode, bandeauMoi, renderQuestion, lireReponse };
   const PUBLIQUES = ['index.html', 'inscription.html', 'resultats.html'];
   const ICI = location.pathname.split('/').pop() || 'index.html';
-  if (!API.adminEmail() && !Moi.code && !PUBLIQUES.includes(ICI)) {
+  if (API.adminEmail() && PAGES_PARTICIPANT.includes(ICI)) { // pages de participant : le formateur est renvoyé vers son espace
+    document.documentElement.style.visibility = 'hidden';
+    location.replace('resultats.html' + ({ 'messages.html': '#msg', 'ateliers.html': '#ateliers', 'quiz.html': '#quest', 'diagnostic.html': '#quest', 'fiche.html': '#fiche' }[ICI] || ''));
+  } else if (!API.adminEmail() && !Moi.code && !PUBLIQUES.includes(ICI)) {
     document.documentElement.style.visibility = 'hidden';
     location.replace('index.html#connexion');
   }

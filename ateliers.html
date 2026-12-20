@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ateliers · Formation PHI &amp; IA</title>
+<meta name="description" content="Questions des ateliers de la formation PHI et IA : réponses de groupe (par le rapporteur) ou individuelles.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script></head><body>
+<main><div class="wrap" style="max-width:860px">
+  <h2>Ateliers</h2>
+  <p class="sous">Les questions des ateliers ouverts par le formateur. Pour une réponse <b>collective</b>, c'est le rapporteur du jour qui saisit la réponse au nom de tout le groupe ; les autres membres la voient ici. Pour une réponse <b>individuelle</b>, chacun répond pour lui-même.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, $$, esc, API, Moi, message, demanderCode } = App;
+  const heure = (d) => new Date(d).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  let liste = [];
+  const brouillon = (id) => { try { return JSON.parse(localStorage.getItem('phi_atel_' + id) || 'null'); } catch (e) { return null; } };
+  const garder = (id, v) => { try { v ? localStorage.setItem('phi_atel_' + id, JSON.stringify(v)) : localStorage.removeItem('phi_atel_' + id); } catch (e) { /* rien */ } };
+
+  function carte(a) {
+    const qs = a.questions || []; const reps = a.reponses || [];
+    const groupe = a.mode === 'groupe';
+    let entete = '';
+    if (groupe) {
+      if (!a.groupe) entete = '<div class="msg info">Vous n\'êtes encore dans aucun groupe : le formateur vous en attribuera un.</div>';
+      else if (a.peut_repondre) entete = `<div class="msg ok">Vous êtes <b>rapporteur</b> de ${esc(a.groupe)} pour le jour ${a.jour}. Saisissez la réponse commune du groupe${a.membres?.length ? ` (${a.membres.map(esc).join(', ')})` : ''}.</div>`;
+      else entete = `<div class="msg info">${esc(a.groupe)} : ${a.rapporteur ? `le rapporteur du jour est <b>${esc(a.rapporteur)}</b>, c'est lui ou elle qui saisit la réponse du groupe.` : 'le formateur n\'a pas encore désigné de rapporteur pour ce jour.'}</div>`;
+    }
+    const brou = a.peut_repondre ? brouillon(a.id) : null;
+    const val = (k) => (brou && typeof brou[k] === 'string') ? brou[k] : (reps[k] || '');
+    const corps = a.peut_repondre
+      ? `<form class="f-atel" data-id="${a.id}">${qs.map((q, k) => `<div class="champ"><label class="q-lab" for="r-${a.id}-${k}">${k + 1}. ${esc(q)}</label><textarea id="r-${a.id}-${k}" data-k="${k}" maxlength="8000">${esc(val(k))}</textarea></div>`).join('')}
+          <div class="m-atel"></div><div class="actions"><button class="btn">${reps.length ? 'Mettre à jour la réponse' : 'Enregistrer la réponse'}${groupe ? ' du groupe' : ''}</button>
+          <span class="sous etat" style="margin:0;align-self:center">${a.maj ? 'Enregistrée ' + esc(heure(a.maj)) + (groupe && a.auteur ? ' par ' + esc(a.auteur) : '') : 'Pas encore enregistrée'}</span></div></form>`
+      : (reps.length
+        ? `<p class="sous" style="margin:0 0 8px">Réponse du groupe, enregistrée ${esc(heure(a.maj))}${a.auteur ? ' par ' + esc(a.auteur) : ''} :</p>${qs.map((q, k) => `<div class="champ"><div class="q-lab">${k + 1}. ${esc(q)}</div><div class="lecture">${esc(reps[k] || '') || '<i class="sous">pas de réponse</i>'}</div></div>`).join('')}`
+        : `${qs.length ? `<ol>${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}<p class="sous">Pas encore de réponse du groupe.</p>`);
+    return `<section class="carte atelier-p" style="margin-bottom:var(--space-lg)"><h3 style="margin-top:0">Jour ${a.jour} · ${esc(a.titre)} <span class="tag">${groupe ? 'réponse collective' : 'réponse individuelle'}</span></h3>
+      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${entete}${corps}</section>`;
+  }
+
+  async function afficher() {
+    try { liste = await API.mesAteliers(Moi.code) || []; }
+    catch (e) { if (/mes_ateliers|schema cache|Could not find/.test(e.message)) liste = []; else return message($('#zone'), 'err', e.message); }
+    if (!liste.length) return ($('#zone').innerHTML = '<div class="vide">Aucun atelier ouvert pour le moment. Le formateur les ouvre au moment de chaque atelier.</div>');
+    $('#zone').innerHTML = liste.map(carte).join('');
+    $$('form.f-atel').forEach(f => {
+      const id = f.dataset.id;
+      const lire = () => $$('textarea', f).map(t => t.value);
+      f.addEventListener('input', () => garder(id, lire()));
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); const b = $('button', f); b.disabled = true;
+        try {
+          const r = lire(); while (r.length && !r[r.length - 1].trim()) r.pop();
+          await API.repondreAtelier(Moi.code, id, r); garder(id, null);
+          message($('.m-atel', f), 'ok', 'Réponse enregistrée. Vous pouvez la modifier tant que l\'atelier est ouvert.');
+          $('.etat', f).textContent = 'Enregistrée à l\'instant';
+        } catch (e) { message($('.m-atel', f), 'err', e.message); }
+        b.disabled = false;
+      };
+    });
+  }
+  demanderCode($('#zone'), () => {
+    afficher();
+    // Les membres du groupe voient la réponse du rapporteur s'actualiser ; on ne recharge pas pendant une saisie.
+    setInterval(() => { if (document.visibilityState === 'visible' && !document.activeElement?.closest('form') && !$('form.f-atel')) afficher(); }, 45000);
+  });
+});
+</script>
+</body></html>

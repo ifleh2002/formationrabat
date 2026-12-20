@@ -31,7 +31,7 @@
     </div>
     <div class="onglets" id="tabs">
       <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Quiz et diagnostic</button><button data-t="fiche">Fiche participant</button>
-      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
+      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="ateliers">Ateliers</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
     </div>
     <section data-p="bord"></section>
     <section data-p="class" class="cache"></section>
@@ -39,6 +39,7 @@
 <section data-p="fiche" class="cache"></section>
     <section data-p="part" class="cache"></section>
     <section data-p="grp" class="cache"></section>
+    <section data-p="ateliers" class="cache"></section>
     <section data-p="msg" class="cache"></section>
     <section data-p="pilot" class="cache"></section>
     <section data-p="docs" class="cache"></section>
@@ -67,10 +68,13 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   $('#b-logout').onclick = () => { API.logout(); location.reload(); };
   $('#b-refresh').onclick = () => charger();
-  $$('#tabs button').forEach(b => b.onclick = () => {
-    $$('#tabs button').forEach(x => x.classList.toggle('actif', x === b));
-    $$('section[data-p]').forEach(s => s.classList.toggle('cache', s.dataset.p !== b.dataset.t));
-  });
+  const montrerOnglet = (t) => {
+    if (!$(`#tabs button[data-t="${t}"]`)) return;
+    $$('#tabs button').forEach(x => x.classList.toggle('actif', x.dataset.t === t));
+    $$('section[data-p]').forEach(s => s.classList.toggle('cache', s.dataset.p !== t));
+  };
+  $$('#tabs button').forEach(b => b.onclick = () => montrerOnglet(b.dataset.t));
+  if (/^#[a-z]+$/.test(location.hash)) montrerOnglet(location.hash.slice(1));
 
   // ---------------------------------------------------------- calculs
   const rangs = (liste, cle) => { // rang « olympique » : ex æquo = même rang
@@ -472,6 +476,148 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------------------------------------------------------- participants
+  // ---------------------------------------------------------- ateliers, rapporteurs et rapports
+  let atelEdit = null, atelOuvert = new Set(), jourRap = 1;
+  const JOURS = [1, 2, 3, 4];
+  const qListe = (a) => Array.isArray(a.questions) ? a.questions : [];
+  const nomP = (id) => { const p = D.participants.find(x => x.id === id); return p ? `${App.prenom(p.prenom)} ${p.nom}` : 'participant supprimé'; };
+  const repsDe = (a) => (D.atelierReponses || []).filter(r => r.atelier_id === a.id && (a.mode === 'groupe' ? r.groupe_id : !r.groupe_id));
+  // Markdown simple du rapport (titres, listes, gras) : tout est échappé avant mise en forme.
+  const md = (t) => esc(t).split('\n').map(l => {
+    const g = (x) => x.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    if (/^#{1,6}\s/.test(l)) return `<h4>${g(l.replace(/^#+\s*/, ''))}</h4>`;
+    if (/^\s*[-*]\s+/.test(l)) return `<li>${g(l.replace(/^\s*[-*]\s+/, ''))}</li>`;
+    return l.trim() ? `<p>${g(l)}</p>` : '';
+  }).join('').replace(/(<li>.*?<\/li>)+/g, (m) => `<ul>${m}</ul>`);
+  const promptClaude = (a) => {
+    const reps = repsDe(a); const qs = qListe(a);
+    const blocs = reps.map((r, i) => `### ${a.mode === 'groupe' ? nomGroupe(r.groupe_id) : 'Participant ' + (i + 1)}\n` + qs.map((q, k) => `Question ${k + 1} : ${(r.reponses?.[k] || '').trim() || '(pas de réponse)'}`).join('\n')).join('\n\n');
+    return `Tu assistes le formateur de la formation « Intelligence en santé publique avec application de l'IA » (DELM / CNOUSP, Rabat). Rédige en français le rapport de fin d'atelier pour la restitution plénière : interprète les réponses (points forts à valoriser, convergences et divergences entre groupes, erreurs ou confusions avec la correction attendue, synthèse par question, 3 à 5 messages clés, points à reprendre en plénière). N'invente rien. Markdown simple, 600 à 1 000 mots.
+
+Atelier du jour ${a.jour} : « ${a.titre} »
+Mode : ${a.mode === 'groupe' ? 'réponse collective par groupe' : 'réponse individuelle (noms masqués)'}
+${a.consigne ? 'Consigne : ' + a.consigne + '\n' : ''}Questions :
+${qs.map((q, k) => `${k + 1}. ${q}`).join('\n')}
+
+Réponses :
+${blocs || '(aucune réponse)'}`;
+  };
+  const copier = async (txt, b) => { try { await navigator.clipboard.writeText(txt); const t = b.textContent; b.textContent = 'Copié'; setTimeout(() => (b.textContent = t), 1500); } catch (e) { alert('Copie impossible : ' + e.message); } };
+
+  function ateliersVue() {
+    const z = sec('ateliers');
+    if (D.ateliers === null) { z.innerHTML = '<p class="msg info">Les ateliers seront disponibles dès que le script <b>migration-ateliers.sql</b> aura été lancé dans Supabase (SQL Editor).</p>'; return; }
+    const membres = (gid) => D.participants.filter(p => p.groupe_id === gid).sort((a, b) => a.nom.localeCompare(b.nom));
+    const rap = (gid, j) => D.rapporteurs.find(r => r.groupe_id === gid && r.jour === j)?.participant_id || '';
+    const tableRap = D.groupes.length ? `<div class="table-wrap"><table class="t-rap"><thead><tr><th>Groupe</th>${JOURS.map(j => `<th>Jour ${j}</th>`).join('')}</tr></thead><tbody>
+        ${D.groupes.map(g => `<tr><td><b>${esc(g.nom)}</b> <span class="sous">(${membres(g.id).length})</span></td>${JOURS.map(j => `<td><select data-rap="${g.id}:${j}" aria-label="Rapporteur ${esc(g.nom)}, jour ${j}"><option value="">—</option>${membres(g.id).map(p => `<option value="${p.id}" ${rap(g.id, j) === p.id ? 'selected' : ''}>${esc(App.prenom(p.prenom))} ${esc(p.nom)}</option>`).join('')}</select></td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <div class="grp-ligne" style="margin-top:10px"><label for="rap-j">Compléter au hasard le jour</label><select id="rap-j" style="width:5.5rem">${JOURS.map(j => `<option ${j === jourRap ? 'selected' : ''}>${j}</option>`).join('')}</select><button class="btn petit sec" id="rap-auto">Tirer au sort les rapporteurs manquants</button><span class="sous" style="margin:0;font-size:var(--text-sm)">en évitant ceux qui l'ont déjà été</span></div>`
+      : '<p class="sous">Créez d\'abord les groupes (onglet « Groupes »).</p>';
+    const e = atelEdit || { jour: 1, titre: '', consigne: '', questions: [], mode: 'groupe', ouvert: false };
+    const carte = (a) => {
+      const reps = repsDe(a); const qs = qListe(a);
+      const attendu = a.mode === 'groupe' ? D.groupes.filter(g => membres(g.id).length).length : D.participants.length;
+      const rapport = (D.atelierRapports || []).find(r => r.atelier_id === a.id);
+      const manquants = a.mode === 'groupe' ? D.groupes.filter(g => membres(g.id).length && !reps.some(r => r.groupe_id === g.id)).map(g => g.nom) : [];
+      const lignes = reps.map(r => `<div class="atel-rep"><div class="atel-qui"><b>${esc(a.mode === 'groupe' ? nomGroupe(r.groupe_id) : nomP(r.participant_id))}</b>
+          <span class="sous">${a.mode === 'groupe' ? 'saisi par ' + esc(nomP(r.participant_id)) + ', ' : ''}${new Date(r.updated_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+          <button class="btn petit danger" data-repdel="${r.id}">Effacer</button></div>
+          <ol>${qs.map((q, k) => `<li><span class="sous">${esc(q)}</span><div class="atel-texte">${esc(r.reponses?.[k] || '') || '<i class="sous">pas de réponse</i>'}</div></li>`).join('')}</ol></div>`).join('');
+      return `<details class="carte atel" data-atel="${a.id}" ${atelOuvert.has(a.id) ? 'open' : ''}><summary>
+          <span class="atel-titre"><b>${esc(a.titre)}</b> <span class="tag">${a.mode === 'groupe' ? 'collective (rapporteur)' : 'individuelle'}</span> <span class="tag ${a.ouvert ? 'in' : 'out'}">${a.ouvert ? 'ouvert' : 'fermé'}</span></span>
+          <span class="sous">${reps.length}/${attendu} ${a.mode === 'groupe' ? 'groupe(s)' : 'réponse(s)'}${rapport ? ' · rapport prêt' : ''}</span></summary>
+        <div class="actions" style="margin:10px 0">
+          <button class="btn petit ${a.ouvert ? 'sec' : ''}" data-aopen="${a.id}">${a.ouvert ? 'Fermer (bloque les réponses)' : 'Ouvrir aux participants'}</button>
+          <button class="btn petit sec" data-aedit="${a.id}">Modifier</button>
+          <button class="btn petit danger" data-adel="${a.id}">Supprimer</button></div>
+        ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}
+        ${manquants.length ? `<p class="sous">Pas encore de réponse : ${manquants.map(esc).join(', ')}.</p>` : ''}
+        ${lignes || '<p class="sous">Aucune réponse pour le moment.</p>'}
+        <div class="atel-rapport"><h4>Rapport de fin d'atelier</h4>
+          <div class="actions"><button class="btn petit" data-gen="${a.id}" ${reps.length ? '' : 'disabled'}>${rapport ? 'Régénérer le rapport avec Claude' : 'Générer le rapport avec Claude'}</button>
+          <button class="btn petit sec" data-cprompt="${a.id}" ${reps.length ? '' : 'disabled'} title="Consigne et réponses (noms masqués) à coller dans Claude.ai">Copier pour Claude.ai</button>
+          ${rapport ? `<button class="btn petit sec" data-crap="${a.id}">Copier le rapport</button><button class="btn petit sec" data-envrap="${a.id}">Publier aux participants (Messages)</button>` : ''}</div>
+          <div class="m-gen" id="m-gen-${a.id}"></div>
+          ${rapport ? `<div class="rapport-md">${md(rapport.contenu)}</div><p class="sous" style="font-size:var(--text-sm)">Rédigé le ${new Date(rapport.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}${rapport.modele ? ' par ' + esc(rapport.modele) : ''}. À relire avant diffusion.</p>` : ''}</div>
+      </details>`;
+    };
+    z.innerHTML = `<div class="carte"><h3>Rapporteurs du jour</h3><p class="sous" style="margin-top:0">Le rapporteur saisit sur le site, depuis son compte, les réponses de tout son groupe aux ateliers à réponse collective de ce jour.</p>${tableRap}<div id="m-rap"></div></div>
+      <form class="carte" id="f-atel" style="margin-top:var(--space-md)"><h3>${e.id ? 'Modifier l\'atelier' : 'Nouvel atelier'}</h3>
+        <div class="atel-ligne"><div class="champ"><label for="a-jour">Jour</label><select id="a-jour">${JOURS.map(j => `<option value="${j}" ${e.jour === j ? 'selected' : ''}>Jour ${j}</option>`).join('')}</select></div>
+        <div class="champ"><label for="a-titre">Titre</label><input type="text" id="a-titre" maxlength="200" required value="${esc(e.titre)}" placeholder="Ex. Atelier 2 : rédiger une fiche signal"></div></div>
+        <div class="champ"><label for="a-consigne">Consigne (facultatif)</label><textarea id="a-consigne" rows="3" maxlength="10000">${esc(e.consigne)}</textarea></div>
+        <div class="champ"><label for="a-q">Questions, une par ligne</label><textarea id="a-q" rows="5" required>${esc(qListe(e).join('\n'))}</textarea></div>
+        <fieldset class="champ"><legend>Type de réponse</legend><div class="choix">
+          <label><input type="radio" name="a-mode" value="groupe" ${e.mode === 'groupe' ? 'checked' : ''}> <span><b>Collective</b> : le rapporteur du jour répond au nom de son groupe</span></label>
+          <label><input type="radio" name="a-mode" value="individuel" ${e.mode === 'individuel' ? 'checked' : ''}> <span><b>Individuelle</b> : chaque participant répond pour lui-même</span></label></div></fieldset>
+        <label class="case"><input type="checkbox" id="a-ouvert" ${e.ouvert ? 'checked' : ''}> Ouvrir tout de suite aux participants</label>
+        <div id="m-atel"></div>
+        <div class="actions"><button class="btn">${e.id ? 'Enregistrer' : 'Créer l\'atelier'}</button>${e.id ? '<button type="button" class="btn sec" id="a-annul">Annuler</button>' : ''}</div></form>
+      ${JOURS.map(j => { const l = D.ateliers.filter(a => a.jour === j); return l.length ? `<h3 style="margin-top:var(--space-lg)">Jour ${j}</h3>${l.map(carte).join('')}` : ''; }).join('') || '<p class="sous" style="margin-top:var(--space-md)">Aucun atelier pour le moment.</p>'}`;
+
+    $$('[data-rap]', z).forEach(s => s.onchange = async () => {
+      const [g, j] = s.dataset.rap.split(':'); s.disabled = true;
+      try { await API.setRapporteur(g, Number(j), s.value); await charger(); } catch (x) { message($('#m-rap'), 'err', x.message); s.disabled = false; }
+    });
+    if ($('#rap-auto', z)) $('#rap-auto', z).onclick = async (ev) => {
+      const j = Number($('#rap-j', z).value); jourRap = j; ev.target.disabled = true;
+      const deja = new Set(D.rapporteurs.map(r => r.participant_id));
+      try {
+        for (const g of D.groupes) {
+          if (rap(g.id, j)) continue;
+          const m = membres(g.id); if (!m.length) continue;
+          const neufs = m.filter(p => !deja.has(p.id)); const pool = neufs.length ? neufs : m;
+          await API.setRapporteur(g.id, j, pool[Math.floor(Math.random() * pool.length)].id);
+        }
+        await charger();
+      } catch (x) { message($('#m-rap'), 'err', x.message); ev.target.disabled = false; }
+    };
+    $('#f-atel', z).onsubmit = async (ev) => {
+      ev.preventDefault();
+      const a = { id: e.id, jour: Number($('#a-jour', z).value), titre: $('#a-titre', z).value.trim(), consigne: $('#a-consigne', z).value.trim(),
+        questions: $('#a-q', z).value.split('\n').map(x => x.trim()).filter(Boolean), mode: $('input[name="a-mode"]:checked', z).value, ouvert: $('#a-ouvert', z).checked };
+      if (!a.titre) return message($('#m-atel'), 'err', 'Donnez un titre à l\'atelier.');
+      if (!a.questions.length) return message($('#m-atel'), 'err', 'Ajoutez au moins une question.');
+      if (a.mode === 'groupe' && a.ouvert && D.groupes.some(g => membres(g.id).length && !rap(g.id, a.jour)) && !confirm(`Certains groupes n'ont pas de rapporteur pour le jour ${a.jour} : ils ne pourront pas répondre tant que vous n'en aurez pas désigné. Continuer ?`)) return;
+      try { await API.saveAtelier(a); atelEdit = null; await charger(); } catch (x) { message($('#m-atel'), 'err', x.message); }
+    };
+    if ($('#a-annul', z)) $('#a-annul', z).onclick = () => { atelEdit = null; ateliersVue(); };
+    $$('details.atel', z).forEach(d => d.addEventListener('toggle', () => { d.open ? atelOuvert.add(d.dataset.atel) : atelOuvert.delete(d.dataset.atel); }));
+    const parId = (id) => D.ateliers.find(a => a.id === id);
+    $$('[data-aopen]', z).forEach(b => b.onclick = async () => { b.disabled = true; const a = parId(b.dataset.aopen); try { await API.setAtelier(a.id, { ouvert: !a.ouvert }); await charger(); } catch (x) { alert(x.message); b.disabled = false; } });
+    $$('[data-aedit]', z).forEach(b => b.onclick = () => { atelEdit = { ...parId(b.dataset.aedit) }; ateliersVue(); $('#f-atel', z).scrollIntoView({ block: 'start' }); });
+    $$('[data-adel]', z).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer (efface aussi les réponses) ?'; return; }
+      try { await API.deleteAtelier(b.dataset.adel); await charger(); } catch (x) { alert(x.message); }
+    });
+    $$('[data-repdel]', z).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
+      try { await API.deleteReponse(b.dataset.repdel); await charger(); } catch (x) { alert(x.message); }
+    });
+    $$('[data-cprompt]', z).forEach(b => b.onclick = () => copier(promptClaude(parId(b.dataset.cprompt)), b));
+    $$('[data-crap]', z).forEach(b => b.onclick = () => copier((D.atelierRapports || []).find(r => r.atelier_id === b.dataset.crap)?.contenu || '', b));
+    $$('[data-gen]', z).forEach(b => b.onclick = async () => {
+      const id = b.dataset.gen; const m = $('#m-gen-' + id); b.disabled = true;
+      message(m, 'info', 'Claude lit les réponses et rédige le rapport (environ une minute)…');
+      try { await API.genererRapport(id); atelOuvert.add(id); await charger(); }
+      catch (x) {
+        b.disabled = false;
+        message(m, 'err', /non_configure|ANTHROPIC|Failed to fetch|404/.test(x.message)
+          ? 'La rédaction automatique n\'est pas encore activée (clé Anthropic à ajouter dans Supabase). En attendant : « Copier pour Claude.ai », puis collez dans Claude.ai.'
+          : x.message);
+      }
+    });
+    $$('[data-envrap]', z).forEach(b => b.onclick = async () => {
+      const a = parId(b.dataset.envrap); const r = (D.atelierRapports || []).find(x => x.atelier_id === a.id);
+      if (!r || !confirm(`Publier ce rapport dans « Messages » pour les ${D.participants.length} participants (sur le site, sans e-mail) ?`)) return;
+      b.disabled = true;
+      try { await API.envoyerMessage({ sujet: `Rapport de l'atelier : ${a.titre}`, corps: r.contenu.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''), sur_site: true, par_email: false, cible: 'Tous', ids: D.participants.map(p => p.id) }); await charger(); message($('#m-gen-' + a.id), 'ok', 'Rapport publié dans les messages des participants.'); }
+      catch (x) { b.disabled = false; message($('#m-gen-' + a.id), 'err', x.message); }
+    });
+  }
+
+
   function participants() {
     const f = filtre.toLowerCase();
     const liste = R.lignes.filter(l => !f || [l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.code].join(' ').toLowerCase().includes(f));
@@ -622,7 +768,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try { D = await API.adminData(); }
     catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
     $('#login').classList.add('cache'); $('#app').classList.remove('cache');
-    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); messagerie(); pilotage(); documents();
+    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); ateliersVue(); messagerie(); pilotage(); documents();
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();

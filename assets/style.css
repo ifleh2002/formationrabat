@@ -345,3 +345,24 @@ details.message.non-lu .m-sujet { font-weight: 700; }
 .choix-dest .case { margin: 2px 0; }
 #f-msg .lbl { display: block; font-weight: 600; margin-bottom: 4px; }
 #f-msg .case { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+
+/* Ateliers (espace formateur et page participant) */
+.atel-ligne { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-md); }
+@media (max-width: 36rem) { .atel-ligne { grid-template-columns: minmax(0, 1fr); } }
+details.atel { margin-top: var(--space-sm); }
+details.atel > summary { cursor: pointer; display: flex; justify-content: space-between; gap: var(--space-md); align-items: baseline; flex-wrap: wrap; }
+.atel-titre { display: inline-flex; gap: var(--space-xs); align-items: baseline; flex-wrap: wrap; }
+.atel-rep { border-top: var(--rule-hair) solid var(--color-rule); padding: var(--space-sm) 0; }
+.atel-qui { display: flex; gap: var(--space-sm); align-items: baseline; flex-wrap: wrap; }
+.atel-qui .btn { margin-left: auto; }
+.atel-rep ol { margin: var(--space-xs) 0 0; padding-left: 1.4em; }
+.atel-rep li { margin-bottom: var(--space-xs); }
+.atel-texte { white-space: pre-wrap; overflow-wrap: anywhere; }
+.atel-rapport { border-top: var(--rule-hair) solid var(--color-ink); margin-top: var(--space-md); padding-top: var(--space-sm); }
+.rapport-md { background: var(--color-paper-3); border-radius: var(--radius-ctl); padding: var(--space-sm) var(--space-md); margin-top: var(--space-sm); }
+.rapport-md h4 { margin: var(--space-sm) 0 var(--space-2xs); }
+.rapport-md p, .rapport-md ul { margin: 0 0 var(--space-xs); }
+.t-rap select { min-width: 10rem; }
+.atelier-p textarea { width: 100%; min-height: 7rem; }
+.atelier-p .q-lab { font-weight: 600; margin-bottom: var(--space-2xs); }
+.atelier-p .lecture { background: var(--color-paper-3); border-radius: var(--radius-ctl); padding: var(--space-xs) var(--space-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
