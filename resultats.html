@@ -151,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const podiumHTML = (top, note, rangDe, autres = []) => {
     const cartes = [...top.map(l => ({ l, rg: rangDe(l), n: note(l) })), ...autres.slice(0, 3 - top.length).map(l => ({ l, rg: null, n: null }))];
     const html = cartes.map(({ l, rg, n }, i) => `<article class="podium-carte r${rg ? Math.min(rg, 3) : i + 1}${rg ? '' : ' sans-note'}"><div class="podium-rang">${rg ? (rg === 1 ? '1er' : rg + 'e') : (i === 0 ? '1er' : (i + 1) + 'e')}</div>${portrait(l.p)}
-        <h3>${esc(App.prenom(l.p.prenom))} ${esc(l.p.nom)}</h3><p class="sous">${esc(l.p.profession)}${l.p.structure ? '<br>' + esc(l.p.structure) : ''}</p>
+        <h3><span class="nom-survol" data-pid="${l.id}" tabindex="0">${esc(App.prenom(l.p.prenom))} ${esc(l.p.nom)}</span></h3><p class="sous">${esc(l.p.profession)}${l.p.structure ? '<br>' + esc(l.p.structure) : ''}</p>
         ${rg ? `<div class="podium-note">${fmt(n)}<small>/20</small></div><div class="podium-mention">${esc(mention(n))}</div>` : '<div class="podium-mention">Pas encore de note</div>'}
         <button class="btn petit sec" data-fiche="${l.id}">Voir la fiche</button></article>`);
     for (let i = cartes.length; i < 3; i++) html.push(`<article class="podium-carte r${i + 1} libre"><div class="podium-rang">${i === 0 ? '1er' : (i + 1) + 'e'}</div><span class="podium-photo podium-init" aria-hidden="true">?</span><h3>Place à prendre</h3><p class="sous">En attente des résultats</p></article>`);
@@ -166,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const top = avec.slice(0, 3);
       podium = podiumHTML(top, l => Number(l.pre.note20), l => rg.get(l.id), lignes.filter(l => !l.pre));
       entete = `<tr><th>Rang</th><th>Nom</th><th>Groupe</th><th>Région</th><th class="num">IA /10</th><th class="num">Agentique /5</th><th class="num">Diagnostic initial /20</th><th>Niveau</th><th class="num">Diagnostic final</th></tr>`;
-      rows = avec.slice(3).map(l => `<tr><td>${rangHTML(rg.get(l.id))}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(nomGroupe(l.p.groupe_id))}</td><td>${esc(l.p.region || '')}</td>
+      rows = avec.slice(3).map(l => `<tr><td>${rangHTML(rg.get(l.id))}</td><td><span class="nom-survol" data-pid="${l.id}" tabindex="0"><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</span></td><td>${esc(nomGroupe(l.p.groupe_id))}</td><td>${esc(l.p.region || '')}</td>
         <td class="num">${l.pre.score_ia ?? '—'}</td><td class="num">${l.pre.score_agentique ?? '—'}</td><td class="num"><b>${fmt(l.pre.note20)}</b></td><td>${esc(l.pre.niveau || '')}</td><td class="num">${l.post ? fmt(l.post.note20) : '—'}</td></tr>`).join('');
     } else if (vueClass === 'grp') {
       const G = D.groupes.map(g => { const m = lignes.filter(l => l.p.groupe_id === g.id);
@@ -178,7 +178,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const rgG = []; tries.forEach((x, i) => rgG.push(x.quiz === null ? null : i && tries[i - 1].quiz === x.quiz ? rgG[i - 1] : i + 1));
       rows = tries.map((x, i) => `<tr><td>${rangHTML(rgG[i])}</td><td><b>${esc(x.g.nom)}</b></td><td class="num">${x.n}</td>
         <td class="num"><b>${fmt(x.quiz)}</b></td><td class="num">${fmt(x.diag)}${x.nDiag < x.n ? ` <small>(${x.nDiag}/${x.n})</small>` : ''}</td>
-        <td>${x.meilleur ? esc(x.meilleur.p.nom) + ' ' + esc(x.meilleur.p.prenom) + ' (' + fmt(x.meilleur.scoreQuiz) + ')' : '—'}</td></tr>`).join('')
+        <td>${x.meilleur ? `<span class="nom-survol" data-pid="${x.meilleur.id}" tabindex="0">${esc(x.meilleur.p.nom)} ${esc(x.meilleur.p.prenom)}</span> (${fmt(x.meilleur.scoreQuiz)})` : '—'}</td></tr>`).join('')
         || '<tr><td colspan="6" class="sous">Aucun groupe avec des membres pour le moment.</td></tr>';
     } else if (vueClass === 'gen') {
       rows = lignes.slice().sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9) || a.p.nom.localeCompare(b.p.nom));
@@ -187,7 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
       podium = podiumHTML(top, l => l.finale, l => l.rang, autres);
       rows = autres.filter(l => !autres.slice(0, 3 - top.length).includes(l));
       entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th>${jours.map(j => `<th class="num">J${j}</th>`).join('')}<th class="num">Moy. quiz</th><th class="num">Test initial</th><th class="num">Test final</th><th class="num">Progression</th><th class="num">Note finale</th><th>Mention</th></tr>`;
-      rows = rows.map(l => `<tr><td>${rangHTML(l.rang)}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td>
+      rows = rows.map(l => `<tr><td>${rangHTML(l.rang)}</td><td><span class="nom-survol" data-pid="${l.id}" tabindex="0"><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</span></td><td>${esc(l.p.profession)}</td>
         ${jours.map(j => `<td class="num">${fmt(l.notesJour[j])}</td>`).join('')}<td class="num">${fmt(l.moyQuiz)}</td>
         <td class="num">${l.pre ? fmt(l.pre.note20) + ' (' + esc(l.pre.niveau) + ')' : '—'}</td><td class="num">${l.post ? fmt(l.post.note20) : '—'}</td>
         <td class="num">${l.prog === null ? '—' : (l.prog >= 0 ? '+' : '') + fmt(l.prog)}</td><td class="num"><b>${fmt(l.finale)}</b></td><td>${esc(mention(l.finale))}</td></tr>`).join('');
@@ -198,14 +198,44 @@ document.addEventListener('DOMContentLoaded', () => {
       podium = podiumHTML(top, l => l.notesJour[j], l => r.get(l.id), lignes.filter(l => l.notesJour[j] === null));
       rows = rows.slice(3);
       entete = `<tr><th>Rang</th><th>Nom</th><th>Profession</th><th>Structure</th><th class="num">Note du jour /20</th><th>Mention</th></tr>`;
-      rows = rows.map(l => `<tr><td>${rangHTML(r.get(l.id))}</td><td><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td class="num"><b>${fmt(l.notesJour[j])}</b></td><td>${esc(mention(l.notesJour[j]))}</td></tr>`).join('');
+      rows = rows.map(l => `<tr><td>${rangHTML(r.get(l.id))}</td><td><span class="nom-survol" data-pid="${l.id}" tabindex="0"><b>${esc(l.p.nom)}</b> ${esc(l.p.prenom)}</span></td><td>${esc(l.p.profession)}</td><td>${esc(l.p.structure || '')}</td><td class="num"><b>${fmt(l.notesJour[j])}</b></td><td>${esc(mention(l.notesJour[j]))}</td></tr>`).join('');
     }
     sec('class').innerHTML = `<div class="actions" style="margin:0 0 14px">${[['gen', 'Classement général'], ['diag', 'Diagnostic initial'], ['grp', 'Groupes'], ...jours.map(j => [String(j), 'Jour ' + j])].map(([k, t]) => `<button class="btn petit ${vueClass === k ? '' : 'sec'}" data-v="${k}">${t}</button>`).join('')}</div>
       ${podium}${!rows ? '' : `${podium ? '<h3 class="suite-class">Suite du classement</h3>' : ''}<div class="table-wrap"><table><thead>${entete}</thead><tbody>${rows || '<tr><td colspan="12" class="sous">Aucune note pour le moment.</td></tr>'}</tbody></table></div>`}
       <p class="sous" style="margin-top:var(--space-sm)">${esc(C.bareme.note_finale)} Mentions : ${C.bareme.mentions.map(m => `${m.mention} ≥ ${m.min}`).join(', ')}.</p>`;
     $$('[data-v]', sec('class')).forEach(b => b.onclick = () => { vueClass = b.dataset.v; classement(); });
     $$('[data-fiche]', sec('class')).forEach(b => b.onclick = () => ouvrirFiche(b.dataset.fiche));
+    $$('.nom-survol', sec('class')).forEach(n => n.onclick = () => ouvrirFiche(n.dataset.pid));
   }
+
+  // Survol d'un nom dans « Classement » : toutes les informations de l'inscrit dans une carte flottante.
+  const carteInscrit = (id) => {
+    const l = R.lignes.find(x => x.id === id); if (!l) return '';
+    const p = l.p; const li = (k, v) => v === null || v === undefined || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`;
+    return `<div class="survol-tete">${vignette(p)}<div><b>${esc(App.prenom(p.prenom))} ${esc(p.nom)}</b><small>Code ${esc(p.code)}${p.groupe_id ? ' · ' + esc(nomGroupe(p.groupe_id)) : ''}</small></div></div><dl>
+      ${li('Profession', esc(p.profession))}${li('Structure', esc(p.structure))}${li('Région', esc(p.region))}${li('E-mail', esc(p.email))}${li('Téléphone', esc(p.telephone))}
+      ${li('Diagnostic initial', l.pre ? `${fmt(l.pre.note20)}/20 · ${esc(l.pre.niveau || '')} (IA ${l.pre.score_ia ?? '—'}/10, agentique ${l.pre.score_agentique ?? '—'}/5)` : 'non fait')}
+      ${li('Diagnostic final', l.post ? `${fmt(l.post.note20)}/20` + (l.prog !== null ? ` (${l.prog >= 0 ? '+' : ''}${fmt(l.prog)})` : '') : '')}
+      ${li('Quiz', R.jours.map(j => `J${j} ${l.notesJour[j] === null ? '—' : fmt(l.notesJour[j])}`).join(' · '))}
+      ${li('Moyenne des quiz', l.moyQuiz === null ? '—' : fmt(l.moyQuiz) + '/20')}
+      ${li('Note finale', l.finale === null ? '—' : `<b>${fmt(l.finale)}/20</b> · ${esc(mention(l.finale))}${l.rang ? ` · rang ${l.rang}` : ''}`)}
+      ${li('Inscrit le', new Date(p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</dl>
+      <p class="sous survol-aide">Cliquez sur le nom pour ouvrir sa fiche.</p>`;
+  };
+  const survol = document.createElement('div'); survol.className = 'carte-survol cache'; survol.setAttribute('role', 'tooltip'); document.body.append(survol);
+  const placer = (x, y) => { const w = survol.offsetWidth, h = survol.offsetHeight; let l = x + 16, t = y + 16;
+    if (l + w > innerWidth - 8) l = Math.max(8, x - w - 16); if (t + h > innerHeight - 8) t = Math.max(8, innerHeight - h - 8);
+    survol.style.left = l + 'px'; survol.style.top = t + 'px'; };
+  const montrerSurvol = (el, x, y) => { survol.innerHTML = carteInscrit(el.dataset.pid); survol.classList.remove('cache');
+    if (x === undefined) { const r = el.getBoundingClientRect(); x = r.left; y = r.bottom; } placer(x, y); };
+  const cacherSurvol = () => survol.classList.add('cache');
+  sec('class').addEventListener('mouseover', (e) => { const el = e.target.closest('.nom-survol'); if (el) montrerSurvol(el, e.clientX, e.clientY); });
+  sec('class').addEventListener('mousemove', (e) => { const el = e.target.closest('.nom-survol'); if (!el) return; survol.classList.contains('cache') ? montrerSurvol(el, e.clientX, e.clientY) : placer(e.clientX, e.clientY); });
+  sec('class').addEventListener('mouseout', (e) => { if (e.target.closest('.nom-survol') && !e.relatedTarget?.closest?.('.nom-survol')) cacherSurvol(); });
+  sec('class').addEventListener('focusin', (e) => { const el = e.target.closest('.nom-survol'); if (el) montrerSurvol(el); });
+  sec('class').addEventListener('focusout', cacherSurvol);
+  sec('class').addEventListener('keydown', (e) => { if (e.key === 'Escape') cacherSurvol(); if (e.key === 'Enter' && e.target.classList?.contains('nom-survol')) ouvrirFiche(e.target.dataset.pid); });
+  addEventListener('scroll', cacherSurvol, { passive: true });
 
   // ---------------------------------------------------------- quiz et diagnostic : questions, corrigés, choix des participants
   const vide = (r) => r === null || r === undefined || r === '' || (Array.isArray(r) && !r.length);

@@ -386,3 +386,14 @@ dialog.dlg-eval h3 { margin-top: 0; }
 .eval-barre .plein { height: 100%; background: var(--color-brand); }
 .eval-com { margin: 0; padding-left: 1.2em; } .eval-com li { margin-bottom: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog.dlg-eval h3:focus { outline: none; }
+
+/* Classement : carte d'un inscrit au survol de son nom */
+.nom-survol { cursor: pointer; border-bottom: 1px dotted var(--color-muted); }
+.nom-survol:hover, .nom-survol:focus-visible { color: var(--color-brand); }
+.carte-survol { position: fixed; z-index: 60; width: min(24rem, calc(100vw - 16px)); background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: var(--space-sm) var(--space-md); font-size: var(--text-sm); pointer-events: none; }
+.carte-survol.cache { display: none; }
+.carte-survol .survol-tete { display: flex; gap: var(--space-sm); align-items: center; margin-bottom: var(--space-xs); }
+.carte-survol .survol-tete small { display: block; color: var(--color-muted); }
+.carte-survol dl { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 3px var(--space-sm); margin: 0; }
+.carte-survol dt { color: var(--color-muted); } .carte-survol dd { margin: 0; overflow-wrap: anywhere; }
+.carte-survol .survol-aide { margin: var(--space-xs) 0 0; font-size: var(--text-xs); }
