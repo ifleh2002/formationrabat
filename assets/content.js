@@ -25,9 +25,9 @@ window.CONTENU = {
    {
     "jour": 3,
     "date": "2026-12-23",
-    "titre": "Collecte des données, événements et veille",
-    "contenu": "Cycle de veille appliqué aux signaux sanitaires : collecter, repérer les événements, trier, dédoublonner, vérifier et analyser avec l'appui de l'IA ; tableau des signaux et note d'intelligence sur un cas fictif.",
-    "plan": [["9h00–9h15", "Retour sur le jour 2 et résultats du quiz"], ["9h15–11h00", "Cycle de veille : sources ouvertes grand public (Google Alertes, Google Actualités, flux RSS, réseaux sociaux, sites officiels), collecte et repérage des événements avec l'IA"], ["11h30–12h45", "Tri, dédoublonnage et vérification des signaux ; critères de l'annexe 2 du RSI"], ["12h45–14h00", "Analyse et évaluation du risque ; tableau des signaux de chaque groupe"], ["15h00–16h15", "Rédaction par groupe d'une note d'intelligence sur un cas fictif"], ["16h15–16h30", "Quiz du jour 3"]]
+    "titre": "Collecte, nettoyage et analyse des données, veille",
+    "contenu": "Cycle de veille appliqué aux signaux sanitaires : collecter, repérer les événements, trier, dédoublonner et vérifier avec l'appui de l'IA ; nettoyage et analyse d'une base de données (doublons, valeurs manquantes, codification, tableaux croisés, courbe épidémique) ; tableau des signaux et note d'intelligence sur un cas fictif.",
+    "plan": [["9h00–9h15", "Retour sur le jour 2 et résultats du quiz"], ["9h15–10h00", "Cycle de veille : sources ouvertes grand public (Google Alertes, Google Actualités, flux RSS, réseaux sociaux, sites officiels), collecte et repérage des événements avec l'IA"], ["10h00–11h00", "Nettoyage d'une base de données avec l'IA (liste de cas fictive) : doublons, valeurs manquantes, dates et lieux mal saisis, codification homogène, contrôles de cohérence ; tableur et IA, sans données nominatives"], ["11h30–12h45", "Exercice en groupe : tri, dédoublonnage et vérification des signaux ; critères de l'annexe 2 du RSI"], ["12h45–14h00", "Analyse des données nettoyées : tableaux croisés, courbe épidémique, répartition par lieu, âge et sexe, taux d'attaque ; évaluation du risque et tableau des signaux de chaque groupe"], ["15h00–16h15", "Rédaction par groupe d'une note d'intelligence sur un cas fictif"], ["16h15–16h30", "Quiz du jour 3"]]
    },
    {
     "jour": 4,
