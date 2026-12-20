@@ -385,3 +385,4 @@ dialog.dlg-eval h3 { margin-top: 0; }
 .eval-barre .fond { height: 10px; border-radius: 6px; background: var(--color-paper-3); overflow: hidden; }
 .eval-barre .plein { height: 100%; background: var(--color-brand); }
 .eval-com { margin: 0; padding-left: 1.2em; } .eval-com li { margin-bottom: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog.dlg-eval h3:focus { outline: none; }
