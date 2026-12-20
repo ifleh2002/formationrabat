@@ -34,7 +34,7 @@ window.CONTENU = {
     "date": "2026-12-24",
     "titre": "L'IA agentique sous contrôle humain",
     "contenu": "Audit des bulletins d'un agent de veille (erreurs, signaux manqués, données sensibles) ; garde-fous et protocole de validation humaine ; présentation des livrables, plan de mise en œuvre PHI/IA et évaluation finale.",
-    "plan": [["9h00–9h15", "Retour sur le jour 3 et résultats du quiz"], ["9h15–11h00", "Agents et workflows (n8n, MCP) : principes, démonstration, limites"], ["11h30–12h45", "Audit des bulletins d'un agent de veille : erreurs, signaux manqués, données sensibles"], ["12h45–14h00", "Garde-fous et protocole de validation humaine (human-in-the-loop)"], ["15h00–15h45", "Présentation des livrables par groupe et plan de mise en œuvre PHI/IA"], ["15h45–16h15", "Test diagnostique final et évaluation de la formation"], ["16h15–16h30", "Clôture : résultats, suite et retour d'expérience à J+30"]]
+    "plan": [["9h00–9h15", "Retour sur le jour 3 et résultats du quiz"], ["9h15–11h00", "Agents et workflows automatisés : principes, démonstration, limites"], ["11h30–12h45", "Audit des bulletins d'un agent de veille : erreurs, signaux manqués, données sensibles"], ["12h45–14h00", "Garde-fous et protocole de validation humaine (human-in-the-loop)"], ["15h00–15h45", "Présentation des livrables par groupe et plan de mise en œuvre PHI/IA"], ["15h45–16h15", "Test diagnostique final et évaluation de la formation"], ["16h15–16h30", "Clôture : résultats, suite et retour d'expérience à J+30"]]
    }
   ]
  },
