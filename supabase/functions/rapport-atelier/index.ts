@@ -1,5 +1,5 @@
 // Rapport de fin d'atelier rédigé par Claude à partir des réponses des groupes (ou des participants).
-// Secret requis : ANTHROPIC_API_KEY (Supabase > Edge Functions > Secrets). Requête : { atelier_id } avec la session du formateur.
+// Secret requis : ANTHROPIC_API_KEY (Supabase > Edge Functions > Secrets) ; ANTHROPIC_WORKSPACE_ID facultatif (clé non rattachée à un workspace). Requête : { atelier_id } avec la session du formateur.
 // Aucune donnée nominative n'est envoyée : les groupes gardent leur nom, les participants deviennent « Participant 1, 2… ».
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -69,7 +69,9 @@ ${blocs}
 
 Rédige le rapport de fin d'atelier.`;
 
-  const client = new Anthropic({ apiKey: cle });
+  // Clé d'organisation non rattachée à un workspace : l'identifiant du workspace passe dans un en-tête (secret facultatif).
+  const ws = Deno.env.get("ANTHROPIC_WORKSPACE_ID")?.trim();
+  const client = new Anthropic({ apiKey: cle, defaultHeaders: ws ? { "anthropic-workspace-id": ws } : undefined });
   try {
     // deno-lint-ignore no-explicit-any
     const r: any = await client.beta.messages.create({
@@ -93,6 +95,7 @@ Rédige le rapport de fin d'atelier.`;
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return rep(503, { error: "Clé ANTHROPIC_API_KEY refusée : vérifiez-la dans les secrets Supabase.", code: "non_configure" });
     if (e instanceof Anthropic.RateLimitError) return rep(429, { error: "Trop de demandes à Claude, réessayez dans une minute." });
+    if (e instanceof Anthropic.APIError && /anthropic-workspace-id/.test(e.message)) return rep(503, { error: "Votre clé Anthropic n'est rattachée à aucun workspace : ajoutez dans Supabase le secret ANTHROPIC_WORKSPACE_ID (identifiant du workspace, visible dans console.anthropic.com > Settings > Workspaces), ou créez une clé dans un workspace.", code: "non_configure" });
     if (e instanceof Anthropic.APIError) return rep(502, { error: `Erreur Claude (${e.status ?? "?"}) : ${e.message}` });
     return rep(500, { error: "Erreur inattendue : " + (e as Error).message });
   }

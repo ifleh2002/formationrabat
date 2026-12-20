@@ -603,9 +603,9 @@ ${blocs || '(aucune réponse)'}`;
       try { await API.genererRapport(id); atelOuvert.add(id); await charger(); }
       catch (x) {
         b.disabled = false;
-        message(m, 'err', /non_configure|ANTHROPIC|Failed to fetch|404/.test(x.message)
-          ? 'La rédaction automatique n\'est pas encore activée (clé Anthropic à ajouter dans Supabase). En attendant : « Copier pour Claude.ai », puis collez dans Claude.ai.'
-          : x.message);
+        message(m, 'err', /Failed to fetch|404/.test(x.message)
+          ? 'La rédaction automatique n\'est pas encore activée. En attendant : « Copier pour Claude.ai », puis collez dans Claude.ai.'
+          : x.message + ' En attendant : « Copier pour Claude.ai ».');
       }
     });
     $$('[data-envrap]', z).forEach(b => b.onclick = async () => {
