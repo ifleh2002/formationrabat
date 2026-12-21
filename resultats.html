@@ -614,19 +614,21 @@ ${blocs || '(aucune réponse)'}`;
           <ol>${qs.map((q, k) => `<li><span class="sous">${esc(q)}</span><div class="atel-texte">${esc(r.reponses?.[k] || '') || '<i class="sous">pas de réponse</i>'}</div></li>`).join('')}</ol></div>`).join('');
       return `<details class="carte atel" data-atel="${a.id}" ${atelOuvert.has(a.id) ? 'open' : ''}><summary>
           <span class="atel-titre"><b>${esc(a.titre)}</b> <span class="tag">${a.mode === 'groupe' ? 'collective (rapporteur)' : 'individuelle'}</span> <span class="tag ${a.ouvert ? 'in' : 'out'}">${a.ouvert ? 'ouvert' : 'fermé'}</span></span>
-          <span class="sous">${reps.length}/${attendu} ${a.mode === 'groupe' ? 'groupe(s)' : 'réponse(s)'}${rapport ? ' · rapport prêt' : ''}</span></summary>
+          <span class="sous">${a.mode === 'groupe' && D.atelierGroupe !== null ? D.groupes.filter(g => membres(g.id).length && aMatiere(a, g.id)).length + '/' + D.groupes.filter(g => membres(g.id).length).length + ' groupes ont répondu' : reps.length + '/' + attendu + ' réponse(s)'}${rapport ? ' · rapport prêt' : ''}</span></summary>
         <div class="actions" style="margin:10px 0">
           <button class="btn petit ${a.ouvert ? 'sec' : ''}" data-aopen="${a.id}">${a.ouvert ? 'Fermer (bloque les réponses)' : 'Ouvrir aux participants'}</button>
           <button class="btn petit sec" data-aedit="${a.id}">Modifier</button>
           <button class="btn petit danger" data-adel="${a.id}">Supprimer</button></div>
+        ${a.mode === 'groupe' && D.atelierGroupe !== null && D.groupes.length ? (() => { const gs = D.groupes.filter(g => membres(g.id).length); const prets = gs.filter(g => aMatiere(a, g.id));
+          const pub = gs.filter(g => agDe(a.id, g.id).retour_publie && agDe(a.id, g.id).retour).length;
+          return `<div class="atel-ia"><div><b class="atel-compteur">${prets.length}/${gs.length}</b> groupes ont une réponse <span class="sous">(saisie par le rapporteur ou copie photographiée) · ${pub} retour(s) publié(s)</span></div>
+            <button type="button" class="btn" data-agall="${a.id}" ${prets.length ? '' : 'disabled title="Aucun groupe n\'a encore répondu"'}>Interpréter ${prets.length && prets.length < gs.length ? 'les ' + prets.length + ' groupe(s) qui ont répondu' : 'les ' + gs.length + ' groupes'} avec Claude et publier</button>
+            <div id="m-agall-${a.id}" style="width:100%"></div></div>`; })() : ''}
         ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}
         ${manquants.length ? `<p class="sous">Pas encore de réponse : ${manquants.map(esc).join(', ')}.</p>` : ''}
         ${lignes || '<p class="sous">Aucune réponse pour le moment.</p>'}
         ${D.atelierGroupe === null ? '<p class="msg info" style="margin-top:var(--space-sm)">Textes, copies et retours par groupe : lancez d\'abord <b>migration-copies.sql</b> dans Supabase (SQL Editor).</p>'
           : D.groupes.length ? `<div class="ag-zone"><h4 style="margin:0">Par groupe : texte de l'exercice, copies photographiées, retour de Claude <span class="sous" style="font-weight:400">(${(D.atelierGroupe || []).filter(x => x.atelier_id === a.id && x.retour_publie && x.retour).length} retour(s) publié(s))</span></h4>
-            ${(() => { const gs = D.groupes.filter(g => membres(g.id).length); const prets = gs.filter(g => aMatiere(a, g.id));
-              return `<div class="grp-ligne" style="margin:var(--space-xs) 0"><span><b>${prets.length}/${gs.length}</b> groupe(s) ont une réponse (saisie par le rapporteur ou copie photographiée)</span>
-                <button type="button" class="btn petit" data-agall="${a.id}" ${prets.length ? '' : 'disabled'}>Interpréter ${prets.length === gs.length ? 'les ' + gs.length : 'ces ' + prets.length} groupe(s) avec Claude et publier</button></div><div id="m-agall-${a.id}"></div>`; })()}
             ${D.groupes.filter(g => membres(g.id).length).map(g => blocGroupe(a, g)).join('')}
             ${(D.atelierGroupe || []).some(x => x.atelier_id === a.id && x.retour && !x.retour_publie) ? `<div class="actions"><button type="button" class="btn petit" data-agtout="${a.id}">Publier tous les retours prêts</button></div>` : ''}</div>` : ''}
         <div class="actions" style="margin-top:var(--space-md)"><button type="button" class="btn petit danger" data-atelraz="${a.id}">Tout effacer : réponses, copies et analyses de Claude</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">les textes des groupes et l'atelier restent</span></div>

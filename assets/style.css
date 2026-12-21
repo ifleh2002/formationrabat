@@ -413,3 +413,5 @@ button.lien.danger { color: var(--color-error); font-size: var(--text-sm); }
 .retour-groupe h4 { margin: var(--space-sm) 0 var(--space-2xs); }
 .retour-groupe p, .retour-groupe ul { margin: 0 0 var(--space-xs); }
 .ag-copies > .sous { margin: 0; }
+.atel-ia { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; justify-content: space-between; background: var(--color-sky-soft); border: var(--rule-hair) solid var(--color-sky); border-radius: var(--radius-ctl); padding: var(--space-sm) var(--space-md); margin: 0 0 var(--space-md); }
+.atel-compteur { font-size: var(--text-lg, 1.25rem); }
