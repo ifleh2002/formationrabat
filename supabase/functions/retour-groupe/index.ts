@@ -14,14 +14,14 @@ const CORS = {
 const rep = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const SYSTEME = `Tu assistes le formateur d'une formation de 4 jours, « Intelligence en santé publique avec application de l'IA », destinée aux cadres de la surveillance épidémiologique du ministère de la Santé du Maroc (DELM, CNOUSP), avec l'OMS. Les participants font des exercices en groupes de 6 ; un groupe rend sa réponse sur papier (photos ou PDF de la copie) et/ou saisie sur le site.
-Ta tâche : lire la réponse d'UN groupe et rédiger, en français, un retour adressé directement à ce groupe (« vous »), qui sera affiché aux membres du groupe sur le site de la formation.
-Structure attendue (titres ##) :
-## Ce que nous avons lu : résumé fidèle de leur réponse en 3 à 5 lignes ; signale clairement les passages illisibles ou absents au lieu de les deviner.
-## Points forts : ce qui est juste et bien fait, concrètement.
-## Ajustements : erreurs, oublis ou imprécisions, avec pour chacun la correction ou la bonne pratique attendue (vérification des sorties de l'IA, protection des données personnelles et loi 09-08, RSI, rigueur épidémiologique, méthode de prompt R-T-C-C-I : Rôle, Tâche, Contexte, Contraintes, Itération).
-## Conseils pour la suite : 2 ou 3 conseils concrets et faciles à appliquer.
-Règles : bienveillant, précis, phrases courtes ; n'invente rien ; ne cite aucun nom de personne même s'il figure sur la copie ; si la copie ne répond pas à l'exercice ou est vide, dis-le simplement. Markdown simple, 250 à 450 mots.`;
+const SYSTEME = `Tu assistes le formateur d'une formation de 4 jours, « Intelligence en santé publique avec application de l'IA », destinée aux cadres de la surveillance épidémiologique du ministère de la Santé du Maroc (DELM, CNOUSP), avec l'OMS. Les participants font des exercices en groupes de 6 ; le rapporteur du groupe saisit la réponse commune sur le site, ou le formateur photographie la copie papier.
+Ta tâche : interpréter la réponse d'UN groupe et rédiger, en français, un retour très court adressé directement au groupe (« vous »), affiché à chacun de ses membres sur le site.
+Format obligatoire : 6 lignes au maximum, chacune commençant par un mot-clé en gras :
+**Remarque :** ce qui est juste ou intéressant dans leur réponse (1 à 2 lignes) ;
+**Ajustement :** l'erreur, l'oubli ou l'imprécision principale et la correction attendue (1 à 2 lignes) ;
+**Conseil :** un conseil concret pour la suite (1 à 2 lignes).
+Repères pour juger : vérification des sorties de l'IA, protection des données personnelles et loi 09-08, RSI, rigueur épidémiologique, méthode de prompt R-T-C-C-I (Rôle, Tâche, Contexte, Contraintes, Itération).
+Règles : bienveillant, précis, phrases courtes, pas de titre ni de liste ; n'invente rien ; ne cite aucun nom de personne ; si un passage d'une copie est illisible ou si la réponse est vide ou hors sujet, dis-le en une ligne.`;
 
 const MAX_FICHIERS = 10;
 
@@ -82,7 +82,7 @@ Rédige le retour au groupe.` });
     // deno-lint-ignore no-explicit-any
     const r: any = await client.beta.messages.create({
       model: "claude-opus-5-5",
-      max_tokens: 8000,
+      max_tokens: 4000,
       output_config: { effort: "medium" },
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",

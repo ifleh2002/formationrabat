@@ -537,7 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const promptGroupe = (a, gid) => {
     const ag = agDe(a.id, gid); const qs = qListe(a);
     const r = (D.atelierReponses || []).find(x => x.atelier_id === a.id && x.groupe_id === gid);
-    return `Tu es l'assistant du formateur de la formation « Intelligence en santé publique avec application de l'IA » (DELM / CNOUSP, Rabat). Lis la réponse d'un groupe à un exercice d'atelier (texte ci-dessous et, s'il y en a, photos jointes de leur copie) et rédige en français un retour adressé directement au groupe (« vous ») : 1) ce que vous avez compris de leur réponse, en signalant ce qui est illisible ; 2) points forts ; 3) ajustements et corrections, avec la bonne réponse attendue ; 4) deux ou trois conseils concrets pour la suite. Bienveillant, précis, sans nom de personne. Markdown simple, 250 à 450 mots. N'invente rien.
+    return `Tu es l'assistant du formateur de la formation « Intelligence en santé publique avec application de l'IA » (DELM / CNOUSP, Rabat). Lis la réponse d'un groupe à un exercice d'atelier (texte ci-dessous et, s'il y en a, photos jointes de leur copie) et rédige en français un retour très court adressé directement au groupe (« vous »), 6 lignes au maximum, chacune commençant par un mot-clé en gras : **Remarque :** ce qui est juste ; **Ajustement :** l'erreur ou l'oubli principal et la correction attendue ; **Conseil :** un conseil concret pour la suite. Bienveillant, précis, sans nom de personne, pas de titre. Signale ce qui est illisible. N'invente rien.
 
 Atelier du jour ${a.jour} : « ${a.titre} »
 ${a.consigne ? 'Consigne : ' + a.consigne + '\n' : ''}${ag.texte ? 'Texte de l\'exercice de ce groupe :\n' + ag.texte + '\n' : ''}Questions :
@@ -546,6 +546,8 @@ ${qs.map((q, k) => `${k + 1}. ${q}`).join('\n')}
 Réponses saisies sur le site :
 ${r ? qs.map((q, k) => `Question ${k + 1} : ${(r.reponses?.[k] || '').trim() || '(pas de réponse)'}`).join('\n') : '(aucune : voir les photos jointes)'}`;
   };
+  const aMatiere = (a, gid) => (agDe(a.id, gid).photos || []).length > 0
+    || (D.atelierReponses || []).some(r => r.atelier_id === a.id && r.groupe_id === gid && (r.reponses || []).some(x => String(x || '').trim()));
   function blocGroupe(a, g) {
     const ag = agDe(a.id, g.id); const k = a.id + ':' + g.id; const b = agBrouillon[k] || {};
     const val = (c) => (typeof b[c] === 'string' ? b[c] : ag[c]) || '';
@@ -622,6 +624,9 @@ ${blocs || '(aucune réponse)'}`;
         ${lignes || '<p class="sous">Aucune réponse pour le moment.</p>'}
         ${D.atelierGroupe === null ? '<p class="msg info" style="margin-top:var(--space-sm)">Textes, copies et retours par groupe : lancez d\'abord <b>migration-copies.sql</b> dans Supabase (SQL Editor).</p>'
           : D.groupes.length ? `<div class="ag-zone"><h4 style="margin:0">Par groupe : texte de l'exercice, copies photographiées, retour de Claude <span class="sous" style="font-weight:400">(${(D.atelierGroupe || []).filter(x => x.atelier_id === a.id && x.retour_publie && x.retour).length} retour(s) publié(s))</span></h4>
+            ${(() => { const gs = D.groupes.filter(g => membres(g.id).length); const prets = gs.filter(g => aMatiere(a, g.id));
+              return `<div class="grp-ligne" style="margin:var(--space-xs) 0"><span><b>${prets.length}/${gs.length}</b> groupe(s) ont une réponse (saisie par le rapporteur ou copie photographiée)</span>
+                <button type="button" class="btn petit" data-agall="${a.id}" ${prets.length ? '' : 'disabled'}>Interpréter ${prets.length === gs.length ? 'les ' + gs.length : 'ces ' + prets.length} groupe(s) avec Claude et publier</button></div><div id="m-agall-${a.id}"></div>`; })()}
             ${D.groupes.filter(g => membres(g.id).length).map(g => blocGroupe(a, g)).join('')}
             ${(D.atelierGroupe || []).some(x => x.atelier_id === a.id && x.retour && !x.retour_publie) ? `<div class="actions"><button type="button" class="btn petit" data-agtout="${a.id}">Publier tous les retours prêts</button></div>` : ''}</div>` : ''}
         <div class="actions" style="margin-top:var(--space-md)"><button type="button" class="btn petit danger" data-atelraz="${a.id}">Tout effacer : réponses, copies et analyses de Claude</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">les textes des groupes et l'atelier restent</span></div>
@@ -708,6 +713,22 @@ ${blocs || '(aucune réponse)'}`;
       catch (x) { b.disabled = false; message($('#m-gen-' + a.id), 'err', x.message); }
     });
     // ---- par groupe
+    $$('[data-agall]', z).forEach(b => b.onclick = async () => {
+      const aid = b.dataset.agall; const a = parId(aid); const m = $('#m-agall-' + aid);
+      const gs = D.groupes.filter(g => membres(g.id).length && aMatiere(a, g.id));
+      if (!confirm(`Claude va interpréter la réponse de ${gs.length} groupe(s) (6 lignes chacun) et l'afficher aussitôt aux membres de chaque groupe. Vous pourrez ensuite modifier ou masquer chaque retour. Continuer ?`)) return;
+      b.disabled = true; let fait = 0;
+      message(m, 'info', `Claude interprète ${gs.length} groupe(s) en parallèle (environ une minute)…`);
+      const res = await Promise.allSettled(gs.map(async g => {
+        await API.analyserCopies(aid, g.id); await API.saveAtelierGroupe(aid, g.id, { retour_publie: true }); delete agBrouillon[aid + ':' + g.id];
+        fait++; message(m, 'info', `${fait}/${gs.length} groupe(s) interprété(s)…`);
+      }));
+      const ko = res.map((r, i) => r.status === 'rejected' ? `${gs[i].nom} : ${r.reason.message}` : null).filter(Boolean);
+      atelOuvert.add(aid); await charger();
+      message($('#m-agall-' + aid), ko.length ? 'err' : 'ok', ko.length
+        ? `${gs.length - ko.length} retour(s) publié(s). Échec pour ${ko.join(' ; ')}. En attendant : « Copier pour Claude.ai » dans le bloc du groupe.`
+        : `${gs.length} retour(s) publié(s) : chaque inscrit voit celui de son groupe dans « Ateliers ».`);
+    });
     $$('[data-agraz]', z).forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer : effacer copies et retour ?'; return; }
       const { aid, gid } = cle(b.dataset.agraz); b.disabled = true;
