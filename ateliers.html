@@ -35,6 +35,53 @@ document.addEventListener('DOMContentLoaded', () => {
     while (j < l.length && l[j].trim()) ex.push(l[j++]);
     return { avant: l.slice(0, i).join('\n').trim(), extrait: ex.join('\n').trim(), apres: l.slice(j).join('\n').trim() };
   }
+  // Photo de copie : réduite à 1600 px en JPEG, puis encodée en base64 pour l'envoi.
+  const enBase64 = (blob) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => ko(new Error('Fichier illisible.')); r.readAsDataURL(blob); });
+  const reduire = (file) => new Promise((ok, ko) => {
+    if (file.type === 'application/pdf') return file.size > 6 * 1024 * 1024 ? ko(new Error('PDF trop lourd (6 Mo au plus).')) : ok(file);
+    if (!/^image\//.test(file.type)) return ko(new Error('Choisissez une photo ou un PDF.'));
+    const img = new Image(); const u = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(u); const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', 0.85); };
+    img.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Photo illisible (réglez l\'appareil photo sur JPEG ou faites une capture d\'écran).')); };
+    img.src = u;
+  });
+  const lireBrouillon = (id) => $$(`form.f-atel[data-id="${id}"] textarea`).map(t => t.value);
+  function copiesRap(z, copies) {
+    $('.rap-liste', z).innerHTML = copies.length ? copies.map(c => `<span class="ag-fic">${esc(c.type === 'application/pdf' ? 'PDF' : 'Photo')} ${c.i + 1}<button type="button" class="lien danger" data-rdel="${c.i}" aria-label="Retirer la copie ${c.i + 1}">retirer</button></span>`).join(' ') : 'aucune';
+    $$('[data-rdel]', z).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'confirmer ?'; return; }
+      try { copiesRap(z, (await API.rapporteur(Moi.code, z.dataset.rid, 'retirer', { index: Number(b.dataset.rdel) })).copies); } catch (e) { message($('.m-rap', z), 'err', e.message); }
+    });
+  }
+  function outilsRapporteur() {
+    $$('.rap-outils').forEach(z => {
+      const id = z.dataset.rid;
+      API.rapporteur(Moi.code, id, 'liste').then(r => copiesRap(z, r.copies || [])).catch(e => { $('.rap-liste', z).textContent = '—'; message($('.m-rap', z), 'err', e.message); });
+      $$('[data-rup]', z).forEach(inp => inp.onchange = async () => {
+        const fichiers = [...inp.files]; inp.value = ''; const m = $('.m-rap', z);
+        try {
+          let r = null;
+          for (let i = 0; i < fichiers.length; i++) {
+            message(m, 'info', `Envoi ${i + 1} sur ${fichiers.length}…`);
+            const blob = await reduire(fichiers[i]);
+            r = await API.rapporteur(Moi.code, id, 'envoyer', { donnees: await enBase64(blob), type: blob.type === 'application/pdf' ? 'application/pdf' : 'image/jpeg', nom: fichiers[i].name });
+          }
+          if (r) copiesRap(z, r.copies); message(m, 'ok', 'Copie envoyée : le formateur la voit. Vous pouvez aussi demander à Claude de la corriger.');
+        } catch (e) { message(m, 'err', e.message); }
+      });
+      $('[data-corriger]', z).onclick = async (ev) => {
+        const b = ev.currentTarget; const m = $('.m-rap', z); b.disabled = true;
+        message(m, 'info', 'Claude lit votre réponse (environ 20 secondes)…');
+        try { const r = await API.rapporteur(Moi.code, id, 'corriger', { reponses: lireBrouillon(id) }); $('.m-rap', z).innerHTML = '';
+          $('.rap-corr', z).innerHTML = `<div class="retour-groupe"><h4 style="margin-top:0">Suggestions de Claude pour votre réponse</h4>${md(r.correction)}<p class="sous" style="margin:6px 0 0;font-size:var(--text-sm)">Corrigez vos réponses ci-dessus si besoin, puis enregistrez-les. Ces suggestions ne sont pas envoyées au formateur.</p></div>`; }
+        catch (e) { message(m, 'err', e.message); }
+        setTimeout(() => { b.disabled = false; }, 20000);
+      };
+    });
+  }
   function carte(a) {
     const qs = a.questions || []; const reps = a.reponses || [];
     const groupe = a.mode === 'groupe';
@@ -61,9 +108,16 @@ document.addEventListener('DOMContentLoaded', () => {
          ${d.extrait ? `<div class="extrait-ia"><div class="sous" style="margin:0 0 4px;font-size:var(--text-sm)">Texte à coller dans l'outil d'IA</div><div class="texte-groupe" id="tg-${a.id}">${esc(d.extrait)}</div>
            <div class="actions" style="margin-top:4px"><button type="button" class="btn petit" data-copier="${a.id}">Copier ce texte</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">puis collez-le dans l'outil d'IA (ChatGPT, Claude, Gemini…)</span></div></div>` : ''}
          ${d.apres ? `<div class="texte-groupe consigne-g">${esc(d.apres)}</div>` : ''}</div>` : '';
+    const outils = a.peut_repondre && groupe && a.ouvert !== false ? `<div class="rap-outils" data-rid="${a.id}">
+        <div class="ag-copies"><b>Copie papier du groupe</b> <span class="rap-liste sous">chargement…</span>
+          <div class="actions"><label class="btn petit sec">Photographier la copie<input type="file" accept="image/*" capture="environment" data-rup="${a.id}" hidden></label>
+          <label class="btn petit sec">Envoyer un fichier (photo, PDF)<input type="file" accept="image/*,application/pdf" multiple data-rup="${a.id}" hidden></label></div></div>
+        <div class="actions"><button type="button" class="btn petit" data-corriger="${a.id}">Demander à Claude de corriger notre réponse</button>
+          <span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">avant l'envoi : Claude lit les champs saisis et la copie jointe ; rien n'est envoyé au formateur</span></div>
+        <div class="m-rap"></div><div class="rap-corr"></div></div>` : '';
     const retour = a.retour ? `<div class="retour-groupe"><h4 style="margin-top:0">Interprétation des réponses des groupes</h4>${md(a.retour)}</div>` : '';
     return `<section class="carte atelier-p" style="margin-bottom:var(--space-lg)"><h3 style="margin-top:0">Jour ${a.jour} · ${esc(a.titre)} <span class="tag">${groupe ? 'réponse collective' : 'réponse individuelle'}</span></h3>
-      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${texte}${entete}${corps}${retour}</section>`;
+      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${texte}${entete}${corps}${outils}${retour}</section>`;
   }
 
   async function afficher() {
@@ -77,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const r = document.createRange(); r.selectNodeContents($('#tg-' + b.dataset.copier)); const sel = getSelection(); sel.empty(); sel.addRange(r); }
       const l = b.textContent; b.textContent = 'Copié'; setTimeout(() => (b.textContent = l), 1500);
     });
+    outilsRapporteur();
     $$('form.f-atel').forEach(f => {
       const id = f.dataset.id;
       const lire = () => $$('textarea', f).map(t => t.value);
