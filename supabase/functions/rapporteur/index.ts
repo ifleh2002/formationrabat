@@ -1,7 +1,8 @@
 // Outils du rapporteur de groupe (page Ateliers, sans compte : authentifié par son code participant).
 // Actions : « liste » (copies déjà jointes), « envoyer » (photo JPEG ou PDF en base64, rangée dans le bucket privé « copies »),
-// « retirer » (une copie), « corriger » (Claude commente le brouillon de réponse du groupe, rien n'est enregistré).
-// Seul le rapporteur du jour, pour un atelier collectif ouvert, peut s'en servir. Aucun nom de participant n'est envoyé à Claude.
+// « retirer » (une copie), « corriger » (Claude commente le brouillon du groupe ; la correction est enregistrée et lisible par le groupe),
+// « voir » (tout membre du groupe lit cette correction).
+// Hors « voir », seul le rapporteur du jour, pour un atelier collectif ouvert, peut s'en servir. Aucun nom de participant n'est envoyé à Claude.
 // Secrets : ANTHROPIC_API_KEY ; ANTHROPIC_WORKSPACE_ID facultatif.
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -43,15 +44,17 @@ Deno.serve(async (req) => {
   if (!a) return rep(404, { error: "Atelier introuvable." });
   if (a.mode !== "groupe") return rep(400, { error: "Réservé aux ateliers à réponse collective." });
   if (!p.groupe_id) return rep(403, { error: "Vous n'êtes dans aucun groupe : voyez le formateur." });
+  const { data: ag } = await db.from("atelier_groupe").select("texte, photos, correction, correction_maj").eq("atelier_id", a.id).eq("groupe_id", p.groupe_id).maybeSingle();
+  const action = String(b.action || "");
+  // « voir » : tout membre du groupe lit la dernière correction de Claude demandée par son rapporteur (lecture seule).
+  if (action === "voir") return rep(200, { correction: ag?.correction || "", maj: ag?.correction_maj || null });
+
   const { data: ra } = await db.from("rapporteurs").select("participant_id").eq("groupe_id", p.groupe_id).eq("jour", a.jour).maybeSingle();
   if (!ra || ra.participant_id !== p.id) return rep(403, { error: "Seul le rapporteur de votre groupe pour ce jour peut faire cela." });
 
-  const { data: ag } = await db.from("atelier_groupe").select("texte, photos").eq("atelier_id", a.id).eq("groupe_id", p.groupe_id).maybeSingle();
   const photos: { path: string; nom?: string; type?: string }[] = Array.isArray(ag?.photos) ? ag!.photos : [];
   const liste = () => photos.map((f, i) => ({ i, nom: f.nom || `Copie ${i + 1}`, type: f.type || "" }));
-  const action = String(b.action || "");
-
-  if (action === "liste") return rep(200, { copies: liste() });
+  if (action === "liste") return rep(200, { copies: liste(), correction: ag?.correction || "", maj: ag?.correction_maj || null });
   if (!a.ouvert) return rep(403, { error: "Cet atelier est fermé." });
 
   if (action === "envoyer") {
@@ -122,7 +125,9 @@ Aide le groupe à améliorer sa réponse.` });
       // deno-lint-ignore no-explicit-any
       const texte = (r.content as any[]).filter((x) => x.type === "text").map((x) => x.text).join("\n").trim();
       if (!texte) return rep(502, { error: "Réponse vide de Claude, réessayez." });
-      return rep(200, { correction: texte });
+      const maj = new Date().toISOString();
+      await db.from("atelier_groupe").upsert({ atelier_id: a.id, groupe_id: p.groupe_id, correction: texte, correction_maj: maj }, { onConflict: "atelier_id,groupe_id" });
+      return rep(200, { correction: texte, maj });
     } catch (e) {
       derniers.delete(p.id);
       if (e instanceof Anthropic.RateLimitError) return rep(429, { error: "Claude est très demandé, réessayez dans une minute." });

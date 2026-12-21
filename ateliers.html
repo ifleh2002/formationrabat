@@ -56,10 +56,17 @@ document.addEventListener('DOMContentLoaded', () => {
       try { copiesRap(z, (await API.rapporteur(Moi.code, z.dataset.rid, 'retirer', { index: Number(b.dataset.rdel) })).copies); } catch (e) { message($('.m-rap', z), 'err', e.message); }
     });
   }
+  function blocCorr(c, maj, rap) {
+    if (!c) return '';
+    return `<div class="retour-groupe"><h4 style="margin-top:0">Correction de Claude demandée par le rapporteur</h4>${md(c)}<p class="sous" style="margin:6px 0 0;font-size:var(--text-sm)">${maj ? 'Demandée ' + esc(heure(maj)) + '. ' : ''}${rap ? 'Visible par tous les membres de votre groupe (pas par les autres groupes). Corrigez vos réponses ci-dessus si besoin, puis enregistrez-les.' : 'Suggestions pour améliorer la réponse du groupe, visibles seulement par votre groupe.'}</p></div>`;
+  }
+  function correctionsGroupe() {
+    $$('.corr-groupe').forEach(z => API.rapporteur(Moi.code, z.dataset.vid, 'voir').then(r => { z.innerHTML = blocCorr(r.correction, r.maj, false); }).catch(() => {}));
+  }
   function outilsRapporteur() {
     $$('.rap-outils').forEach(z => {
       const id = z.dataset.rid;
-      API.rapporteur(Moi.code, id, 'liste').then(r => copiesRap(z, r.copies || [])).catch(e => { $('.rap-liste', z).textContent = '—'; message($('.m-rap', z), 'err', e.message); });
+      API.rapporteur(Moi.code, id, 'liste').then(r => { copiesRap(z, r.copies || []); $('.rap-corr', z).innerHTML = blocCorr(r.correction, r.maj, true); }).catch(e => { $('.rap-liste', z).textContent = '—'; message($('.m-rap', z), 'err', e.message); });
       $$('[data-rup]', z).forEach(inp => inp.onchange = async () => {
         const fichiers = [...inp.files]; inp.value = ''; const m = $('.m-rap', z);
         try {
@@ -76,7 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const b = ev.currentTarget; const m = $('.m-rap', z); b.disabled = true;
         message(m, 'info', 'Claude lit votre réponse (environ 20 secondes)…');
         try { const r = await API.rapporteur(Moi.code, id, 'corriger', { reponses: lireBrouillon(id) }); $('.m-rap', z).innerHTML = '';
-          $('.rap-corr', z).innerHTML = `<div class="retour-groupe"><h4 style="margin-top:0">Suggestions de Claude pour votre réponse</h4>${md(r.correction)}<p class="sous" style="margin:6px 0 0;font-size:var(--text-sm)">Corrigez vos réponses ci-dessus si besoin, puis enregistrez-les. Ces suggestions ne sont pas envoyées au formateur.</p></div>`; }
+          $('.rap-corr', z).innerHTML = blocCorr(r.correction, r.maj, true); }
         catch (e) { message(m, 'err', e.message); }
         setTimeout(() => { b.disabled = false; }, 20000);
       };
@@ -113,11 +120,12 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="actions"><label class="btn petit sec">Photographier la copie<input type="file" accept="image/*" capture="environment" data-rup="${a.id}" hidden></label>
           <label class="btn petit sec">Envoyer un fichier (photo, PDF)<input type="file" accept="image/*,application/pdf" multiple data-rup="${a.id}" hidden></label></div></div>
         <div class="actions"><button type="button" class="btn petit" data-corriger="${a.id}">Demander à Claude de corriger notre réponse</button>
-          <span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">avant l'envoi : Claude lit les champs saisis et la copie jointe ; rien n'est envoyé au formateur</span></div>
+          <span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">Claude lit les champs saisis et la copie jointe ; sa correction s'affiche aussi chez les membres de votre groupe</span></div>
         <div class="m-rap"></div><div class="rap-corr"></div></div>` : '';
+    const corrG = groupe && a.groupe && !a.peut_repondre ? `<div class="corr-groupe" data-vid="${a.id}"></div>` : '';
     const retour = a.retour ? `<div class="retour-groupe"><h4 style="margin-top:0">Interprétation des réponses des groupes</h4>${md(a.retour)}</div>` : '';
     return `<section class="carte atelier-p" style="margin-bottom:var(--space-lg)"><h3 style="margin-top:0">Jour ${a.jour} · ${esc(a.titre)} <span class="tag">${groupe ? 'réponse collective' : 'réponse individuelle'}</span></h3>
-      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${texte}${entete}${corps}${outils}${retour}</section>`;
+      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${texte}${entete}${corps}${outils}${corrG}${retour}</section>`;
   }
 
   async function afficher() {
@@ -131,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const r = document.createRange(); r.selectNodeContents($('#tg-' + b.dataset.copier)); const sel = getSelection(); sel.empty(); sel.addRange(r); }
       const l = b.textContent; b.textContent = 'Copié'; setTimeout(() => (b.textContent = l), 1500);
     });
-    outilsRapporteur();
+    outilsRapporteur(); correctionsGroupe();
     $$('form.f-atel').forEach(f => {
       const id = f.dataset.id;
       const lire = () => $$('textarea', f).map(t => t.value);
