@@ -509,6 +509,52 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------------------------------------------------------- participants
   // ---------------------------------------------------------- ateliers, rapporteurs et rapports
   let atelEdit = null, atelOuvert = new Set(), jourRap = 1;
+  const agOuvert = new Set(), agBrouillon = {};   // blocs « par groupe » dépliés ; saisies non enregistrées (clé atelier:groupe)
+  const agDe = (aid, gid) => (D.atelierGroupe || []).find(x => x.atelier_id === aid && x.groupe_id === gid) || { texte: '', photos: [], retour: '', retour_publie: false };
+  // Photo de copie : réduite à 1600 px en JPEG (lisible par Claude, envoi rapide depuis un smartphone).
+  const imageCopie = (file) => new Promise((ok, ko) => {
+    if (file.type === 'application/pdf') return file.size > 15 * 1024 * 1024 ? ko(new Error('PDF trop lourd (15 Mo au plus).')) : ok(file);
+    if (!/^image\//.test(file.type)) return ko(new Error('Choisissez une photo ou un PDF.'));
+    const img = new Image(); const u = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(u);
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Photo illisible (format HEIC ? réglez l\'appareil sur JPEG ou faites une capture).')); };
+    img.src = u;
+  });
+  const promptGroupe = (a, gid) => {
+    const ag = agDe(a.id, gid); const qs = qListe(a);
+    const r = (D.atelierReponses || []).find(x => x.atelier_id === a.id && x.groupe_id === gid);
+    return `Tu es l'assistant du formateur de la formation « Intelligence en santé publique avec application de l'IA » (DELM / CNOUSP, Rabat). Lis la réponse d'un groupe à un exercice d'atelier (texte ci-dessous et, s'il y en a, photos jointes de leur copie) et rédige en français un retour adressé directement au groupe (« vous ») : 1) ce que vous avez compris de leur réponse, en signalant ce qui est illisible ; 2) points forts ; 3) ajustements et corrections, avec la bonne réponse attendue ; 4) deux ou trois conseils concrets pour la suite. Bienveillant, précis, sans nom de personne. Markdown simple, 250 à 450 mots. N'invente rien.
+
+Atelier du jour ${a.jour} : « ${a.titre} »
+${a.consigne ? 'Consigne : ' + a.consigne + '\n' : ''}${ag.texte ? 'Texte de l\'exercice de ce groupe :\n' + ag.texte + '\n' : ''}Questions :
+${qs.map((q, k) => `${k + 1}. ${q}`).join('\n')}
+
+Réponses saisies sur le site :
+${r ? qs.map((q, k) => `Question ${k + 1} : ${(r.reponses?.[k] || '').trim() || '(pas de réponse)'}`).join('\n') : '(aucune : voir les photos jointes)'}`;
+  };
+  function blocGroupe(a, g) {
+    const ag = agDe(a.id, g.id); const k = a.id + ':' + g.id; const b = agBrouillon[k] || {};
+    const val = (c) => (typeof b[c] === 'string' ? b[c] : ag[c]) || '';
+    const pub = typeof b.retour_publie === 'boolean' ? b.retour_publie : ag.retour_publie;
+    const photos = Array.isArray(ag.photos) ? ag.photos : [];
+    return `<div class="ag-bloc" data-ag="${k}"><h5>${esc(g.nom)} ${ag.retour_publie && ag.retour ? '<span class="tag in">retour publié</span>' : ag.retour ? '<span class="tag">retour à publier</span>' : ''}</h5>
+      <div class="champ"><label for="agt-${k}">Texte de l'exercice pour ce groupe <span class="sous">(affiché au groupe quand l'atelier est ouvert, avec un bouton « Copier »)</span></label><textarea id="agt-${k}" class="ag-texte" rows="3" maxlength="20000">${esc(val('texte'))}</textarea></div>
+      <div class="ag-copies"><b>Copies du groupe</b> ${photos.length ? photos.map((f, i) => `<span class="ag-fic"><button type="button" class="lien" data-agvoir="${k}:${i}">${f.type === 'application/pdf' ? 'PDF' : 'Photo'} ${i + 1}</button><button type="button" class="lien danger" data-agdel="${k}:${i}" aria-label="Retirer la copie ${i + 1}">retirer</button></span>`).join('') : '<span class="sous">aucune</span>'}
+        <div class="actions"><label class="btn petit sec ag-camera">Photographier<input type="file" accept="image/*" capture="environment" data-agup="${k}" hidden></label>
+        <label class="btn petit sec">Téléverser (photos, PDF)<input type="file" accept="image/*,application/pdf" multiple data-agup="${k}" hidden></label></div></div>
+      <div class="actions"><button type="button" class="btn petit" data-agia="${k}" ${photos.length || (D.atelierReponses || []).some(r => r.atelier_id === a.id && r.groupe_id === g.id) ? '' : 'disabled'}>${ag.retour ? 'Refaire l\'analyse avec Claude' : 'Analyser avec Claude'}</button>
+        <button type="button" class="btn petit sec" data-agcp="${k}" title="Consigne, texte et réponses à coller dans Claude.ai (joignez-y les photos)">Copier pour Claude.ai</button></div>
+      <div class="m-ag"></div>
+      <div class="champ"><label for="agr-${k}">Retour au groupe : interprétation, ajustements et conseils <span class="sous">(modifiable)</span></label><textarea id="agr-${k}" class="ag-retour" rows="${val('retour') ? 9 : 3}" maxlength="30000">${esc(val('retour'))}</textarea></div>
+      <div class="actions"><label class="case" style="margin:0"><input type="checkbox" class="ag-pub" ${pub ? 'checked' : ''}> Visible par les membres du groupe (onglet « Ateliers »)</label>
+        <button type="button" class="btn petit" data-agsave="${k}">Enregistrer</button></div></div>`;
+  }
   const JOURS = [1, 2, 3, 4];
   const qListe = (a) => Array.isArray(a.questions) ? a.questions : [];
   const nomP = (id) => { const p = D.participants.find(x => x.id === id); return p ? `${App.prenom(p.prenom)} ${p.nom}` : 'participant supprimé'; };
@@ -565,6 +611,10 @@ ${blocs || '(aucune réponse)'}`;
         ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}
         ${manquants.length ? `<p class="sous">Pas encore de réponse : ${manquants.map(esc).join(', ')}.</p>` : ''}
         ${lignes || '<p class="sous">Aucune réponse pour le moment.</p>'}
+        ${D.atelierGroupe === null ? '<p class="msg info" style="margin-top:var(--space-sm)">Textes, copies et retours par groupe : lancez d\'abord <b>migration-copies.sql</b> dans Supabase (SQL Editor).</p>'
+          : D.groupes.length ? `<details class="ag-zone" data-agz="${a.id}" ${agOuvert.has(a.id) ? 'open' : ''}><summary><b>Par groupe : texte de l'exercice, copies photographiées, retour de Claude</b> <span class="sous">(${(D.atelierGroupe || []).filter(x => x.atelier_id === a.id && x.retour_publie && x.retour).length} retour(s) publié(s))</span></summary>
+            ${D.groupes.filter(g => membres(g.id).length).map(g => blocGroupe(a, g)).join('')}
+            ${(D.atelierGroupe || []).some(x => x.atelier_id === a.id && x.retour && !x.retour_publie) ? `<div class="actions"><button type="button" class="btn petit" data-agtout="${a.id}">Publier tous les retours prêts</button></div>` : ''}</details>` : ''}
         <div class="atel-rapport"><h4>Rapport de fin d'atelier</h4>
           <div class="actions"><button class="btn petit" data-gen="${a.id}" ${reps.length ? '' : 'disabled'}>${rapport ? 'Régénérer le rapport avec Claude' : 'Générer le rapport avec Claude'}</button>
           <button class="btn petit sec" data-cprompt="${a.id}" ${reps.length ? '' : 'disabled'} title="Consigne et réponses (noms masqués) à coller dans Claude.ai">Copier pour Claude.ai</button>
@@ -645,6 +695,64 @@ ${blocs || '(aucune réponse)'}`;
       b.disabled = true;
       try { await API.envoyerMessage({ sujet: `Rapport de l'atelier : ${a.titre}`, corps: r.contenu.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''), sur_site: true, par_email: false, cible: 'Tous', ids: D.participants.map(p => p.id) }); await charger(); message($('#m-gen-' + a.id), 'ok', 'Rapport publié dans les messages des participants.'); }
       catch (x) { b.disabled = false; message($('#m-gen-' + a.id), 'err', x.message); }
+    });
+    // ---- par groupe
+    $$('details.ag-zone', z).forEach(d => d.addEventListener('toggle', () => { d.open ? agOuvert.add(d.dataset.agz) : agOuvert.delete(d.dataset.agz); }));
+    const cle = (k) => { const [aid, gid] = k.split(':'); return { aid, gid, a: parId(aid), bloc: z.querySelector(`[data-ag="${aid}:${gid}"]`) }; };
+    $$('.ag-bloc', z).forEach(bl => bl.addEventListener('input', () => {
+      agBrouillon[bl.dataset.ag] = { texte: $('.ag-texte', bl).value, retour: $('.ag-retour', bl).value, retour_publie: $('.ag-pub', bl).checked };
+    }));
+    const enregistrer = async (k, champs) => {
+      const { aid, gid } = cle(k);
+      await API.saveAtelierGroupe(aid, gid, champs); delete agBrouillon[k]; agOuvert.add(aid); atelOuvert.add(aid); await charger();
+    };
+    $$('[data-agsave]', z).forEach(b => b.onclick = async () => {
+      const { bloc } = cle(b.dataset.agsave); b.disabled = true;
+      try { await enregistrer(b.dataset.agsave, { texte: $('.ag-texte', bloc).value.trim(), retour: $('.ag-retour', bloc).value.trim(), retour_publie: $('.ag-pub', bloc).checked }); }
+      catch (x) { b.disabled = false; message($('.m-ag', bloc), 'err', x.message); }
+    });
+    $$('[data-agup]', z).forEach(inp => inp.onchange = async () => {
+      const k = inp.dataset.agup; const { aid, gid, bloc } = cle(k); const m = $('.m-ag', bloc);
+      const fichiers = [...inp.files]; if (!fichiers.length) return;
+      const photos = [...(agDe(aid, gid).photos || [])];
+      if (photos.length + fichiers.length > 10) return message(m, 'err', '10 copies au plus par groupe : retirez-en d\'abord.');
+      try {
+        for (let i = 0; i < fichiers.length; i++) {
+          message(m, 'info', `Envoi de la copie ${i + 1} sur ${fichiers.length}…`);
+          const blob = await imageCopie(fichiers[i]);
+          photos.push(await API.uploadCopie(aid, gid, blob, fichiers[i].name));
+        }
+        const b = agBrouillon[k]; // garde le texte en cours de saisie
+        await enregistrer(k, Object.assign({ photos }, b ? { texte: b.texte, retour: b.retour, retour_publie: b.retour_publie } : {}));
+      } catch (x) { message(m, 'err', x.message); }
+    });
+    $$('[data-agvoir]', z).forEach(b => b.onclick = async () => {
+      const [aid, gid, i] = b.dataset.agvoir.split(':'); const f = agDe(aid, gid).photos[Number(i)];
+      const w = window.open('', '_blank');
+      try { const u = await API.lienCopie(f.path); if (w) w.location = u; else location.href = u; } catch (x) { if (w) w.close(); alert(x.message); }
+    });
+    $$('[data-agdel]', z).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'confirmer ?'; return; }
+      const [aid, gid, i] = b.dataset.agdel.split(':'); const photos = [...agDe(aid, gid).photos]; const [f] = photos.splice(Number(i), 1);
+      try { await API.deleteCopie(f.path); await enregistrer(aid + ':' + gid, { photos }); } catch (x) { alert(x.message); }
+    });
+    $$('[data-agcp]', z).forEach(b => b.onclick = () => { const { a, gid } = cle(b.dataset.agcp); copier(promptGroupe(a, gid), b); });
+    $$('[data-agia]', z).forEach(b => b.onclick = async () => {
+      const k = b.dataset.agia; const { aid, gid, bloc } = cle(k); const m = $('.m-ag', bloc); b.disabled = true;
+      if (agBrouillon[k]?.texte !== undefined) { try { await API.saveAtelierGroupe(aid, gid, { texte: agBrouillon[k].texte.trim() }); } catch (x) { /* l'analyse dira l'erreur */ } }
+      message(m, 'info', 'Claude lit la copie du groupe et rédige le retour (30 secondes à une minute)…');
+      try { await API.analyserCopies(aid, gid); delete agBrouillon[k]; agOuvert.add(aid); atelOuvert.add(aid); await charger(); }
+      catch (x) {
+        b.disabled = false;
+        message(m, 'err', (/Failed to fetch|404/.test(x.message) ? 'L\'analyse automatique n\'est pas encore activée.' : x.message)
+          + ' En attendant : « Copier pour Claude.ai », collez dans Claude.ai avec les photos, puis collez le retour obtenu ci-dessous et enregistrez.');
+      }
+    });
+    $$('[data-agtout]', z).forEach(b => b.onclick = async () => {
+      const aid = b.dataset.agtout; const l = (D.atelierGroupe || []).filter(x => x.atelier_id === aid && x.retour && !x.retour_publie);
+      if (!confirm(`Publier ${l.length} retour(s) aux groupes concernés ?`)) return;
+      b.disabled = true;
+      try { for (const x of l) await API.saveAtelierGroupe(aid, x.groupe_id, { retour_publie: true }); agOuvert.add(aid); await charger(); } catch (x) { b.disabled = false; alert(x.message); }
     });
   }
 

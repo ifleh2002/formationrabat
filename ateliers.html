@@ -9,7 +9,7 @@
 <script src="assets/app.js"></script></head><body>
 <main><div class="wrap" style="max-width:860px">
   <h2>Ateliers</h2>
-  <p class="sous">Les questions des ateliers ouverts par le formateur. Pour une réponse <b>collective</b>, c'est le rapporteur du jour qui saisit la réponse au nom de tout le groupe ; les autres membres la voient ici. Pour une réponse <b>individuelle</b>, chacun répond pour lui-même.</p>
+  <p class="sous">Les ateliers ouverts par le formateur, avec le texte de l'exercice de votre groupe (à copier dans l'outil d'IA) et, après correction, le retour du formateur à votre groupe. Pour une réponse <b>collective</b>, c'est le rapporteur du jour qui saisit la réponse au nom de tout le groupe ; les autres membres la voient ici. Pour une réponse <b>individuelle</b>, chacun répond pour lui-même.</p>
   <div id="zone"><div class="vide">Chargement…</div></div>
 </div></main>
 <script>
@@ -17,6 +17,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const { $, $$, esc, API, Moi, message, demanderCode } = App;
   const heure = (d) => new Date(d).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   let liste = [];
+  // Markdown simple du retour (titres, listes, gras) : tout est échappé avant mise en forme.
+  const md = (t) => esc(t).split('\n').map(l => {
+    const g = (x) => x.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    if (/^#{1,6}\s/.test(l)) return `<h4>${g(l.replace(/^#+\s*/, ''))}</h4>`;
+    if (/^\s*[-*]\s+/.test(l)) return `<li>${g(l.replace(/^\s*[-*]\s+/, ''))}</li>`;
+    return l.trim() ? `<p>${g(l)}</p>` : '';
+  }).join('').replace(/(<li>.*?<\/li>)+/g, (m) => `<ul>${m}</ul>`);
   const brouillon = (id) => { try { return JSON.parse(localStorage.getItem('phi_atel_' + id) || 'null'); } catch (e) { return null; } };
   const garder = (id, v) => { try { v ? localStorage.setItem('phi_atel_' + id, JSON.stringify(v)) : localStorage.removeItem('phi_atel_' + id); } catch (e) { /* rien */ } };
 
@@ -24,7 +31,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const qs = a.questions || []; const reps = a.reponses || [];
     const groupe = a.mode === 'groupe';
     let entete = '';
-    if (groupe) {
+    if (a.ouvert === false) entete = '<div class="msg info">Atelier terminé : les réponses ne sont plus modifiables.</div>';
+    else if (groupe) {
       if (!a.groupe) entete = '<div class="msg info">Vous n\'êtes encore dans aucun groupe : le formateur vous en attribuera un.</div>';
       else if (a.peut_repondre) entete = `<div class="msg ok">Vous êtes <b>rapporteur</b> de ${esc(a.groupe)} pour le jour ${a.jour}. Saisissez la réponse commune du groupe${a.membres?.length ? ` (${a.membres.map(esc).join(', ')})` : ''}.</div>`;
       else entete = `<div class="msg info">${esc(a.groupe)} : ${a.rapporteur ? `le rapporteur du jour est <b>${esc(a.rapporteur)}</b>, c'est lui ou elle qui saisit la réponse du groupe.` : 'le formateur n\'a pas encore désigné de rapporteur pour ce jour.'}</div>`;
@@ -36,10 +44,14 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="m-atel"></div><div class="actions"><button class="btn">${reps.length ? 'Mettre à jour la réponse' : 'Enregistrer la réponse'}${groupe ? ' du groupe' : ''}</button>
           <span class="sous etat" style="margin:0;align-self:center">${a.maj ? 'Enregistrée ' + esc(heure(a.maj)) + (groupe && a.auteur ? ' par ' + esc(a.auteur) : '') : 'Pas encore enregistrée'}</span></div></form>`
       : (reps.length
-        ? `<p class="sous" style="margin:0 0 8px">Réponse du groupe, enregistrée ${esc(heure(a.maj))}${a.auteur ? ' par ' + esc(a.auteur) : ''} :</p>${qs.map((q, k) => `<div class="champ"><div class="q-lab">${k + 1}. ${esc(q)}</div><div class="lecture">${esc(reps[k] || '') || '<i class="sous">pas de réponse</i>'}</div></div>`).join('')}`
-        : `${qs.length ? `<ol>${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}<p class="sous">Pas encore de réponse du groupe.</p>`);
+        ? `<p class="sous" style="margin:0 0 8px">${groupe ? 'Réponse du groupe' : 'Votre réponse'}, enregistrée ${esc(heure(a.maj))}${a.auteur ? ' par ' + esc(a.auteur) : ''} :</p>${qs.map((q, k) => `<div class="champ"><div class="q-lab">${k + 1}. ${esc(q)}</div><div class="lecture">${esc(reps[k] || '') || '<i class="sous">pas de réponse</i>'}</div></div>`).join('')}`
+        : `${qs.length ? `<ol>${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : ''}<p class="sous">Pas de réponse${groupe ? ' du groupe' : ''} enregistrée sur le site.</p>`);
+    const texte = a.texte_groupe && a.ouvert !== false
+      ? `<div class="champ"><div class="q-lab">Texte de l'exercice de ${esc(a.groupe || 'votre groupe')}</div><div class="texte-groupe" id="tg-${a.id}">${esc(a.texte_groupe)}</div>
+         <div class="actions" style="margin-top:4px"><button type="button" class="btn petit sec" data-copier="${a.id}">Copier le texte</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">puis collez-le dans l'outil d'IA (ChatGPT, Claude, Gemini…)</span></div></div>` : '';
+    const retour = a.retour ? `<div class="retour-groupe"><h4 style="margin-top:0">Retour du formateur${a.groupe ? ' à ' + esc(a.groupe) : ''}</h4>${md(a.retour)}</div>` : '';
     return `<section class="carte atelier-p" style="margin-bottom:var(--space-lg)"><h3 style="margin-top:0">Jour ${a.jour} · ${esc(a.titre)} <span class="tag">${groupe ? 'réponse collective' : 'réponse individuelle'}</span></h3>
-      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${entete}${corps}</section>`;
+      ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${texte}${entete}${corps}${retour}</section>`;
   }
 
   async function afficher() {
@@ -47,6 +59,12 @@ document.addEventListener('DOMContentLoaded', () => {
     catch (e) { if (/mes_ateliers|schema cache|Could not find/.test(e.message)) liste = []; else return message($('#zone'), 'err', e.message); }
     if (!liste.length) return ($('#zone').innerHTML = '<div class="vide">Aucun atelier ouvert pour le moment. Le formateur les ouvre au moment de chaque atelier.</div>');
     $('#zone').innerHTML = liste.map(carte).join('');
+    $$('[data-copier]').forEach(b => b.onclick = async () => {
+      const t = liste.find(a => a.id === b.dataset.copier)?.texte_groupe || '';
+      try { await navigator.clipboard.writeText(t); } catch (e) { // repli : texte sélectionné, à copier par appui long ou Ctrl+C
+        const r = document.createRange(); r.selectNodeContents($('#tg-' + b.dataset.copier)); const sel = getSelection(); sel.empty(); sel.addRange(r); }
+      const l = b.textContent; b.textContent = 'Copié'; setTimeout(() => (b.textContent = l), 1500);
+    });
     $$('form.f-atel').forEach(f => {
       const id = f.dataset.id;
       const lire = () => $$('textarea', f).map(t => t.value);

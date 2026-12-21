@@ -93,15 +93,16 @@
     },
     logout() { SS.removeItem('phi_admin'); },
     async adminData() {
-      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports, evaluations] = await Promise.all([
+      const [participants, diagnostics, attempts, quizzes, questions, settings, ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports, evaluations, atelierGroupe] = await Promise.all([
         this.select('participants', 'select=*&order=created_at'), this.select('diagnostics'), this.select('quiz_attempts'),
         this.select('quizzes', 'select=*&order=jour,ordre'), this.select('questions', 'select=*&order=ordre'),
         this.select('settings'), this.select('ressources', 'select=*&order=jour.nullsfirst,created_at'), this.select('groupes', 'select=*&order=ordre,nom'),
         this.select('messages', 'select=*&order=created_at.desc').catch(() => null), this.select('message_dest', 'select=message_id,participant_id,lu_at,email_statut').catch(() => []),
         this.select('ateliers', 'select=*&order=jour,ordre,created_at').catch(() => null), this.select('rapporteurs').catch(() => []),
         this.select('atelier_reponses', 'select=*&order=updated_at').catch(() => []), this.select('atelier_rapports').catch(() => []),
-        this.select('evaluations_jour', 'select=jour,notes,points_forts,a_ameliorer,created_at&order=created_at').catch(() => null)]);
-      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports, evaluations };
+        this.select('evaluations_jour', 'select=jour,notes,points_forts,a_ameliorer,created_at&order=created_at').catch(() => null),
+        this.select('atelier_groupe').catch(() => null)]);
+      return { participants, diagnostics, attempts, quizzes, questions, settings: Object.fromEntries(settings.map((s) => [s.key, s.value])), ressources, groupes, messages, messageDest, ateliers, rapporteurs, atelierReponses, atelierRapports, evaluations, atelierGroupe };
     },
     setQuizOpen(id, ouvert) { return this._req(`/rest/v1/quizzes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ ouvert }) }); },
     setSetting(key, value) { return this._req('/rest/v1/settings', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ key, value }) }); },
@@ -169,6 +170,23 @@
     },
     deleteReponse(id) { return this._req(`/rest/v1/atelier_reponses?id=eq.${id}`, { method: 'DELETE' }); },
     genererRapport(atelier_id) { return this._req('/functions/v1/rapport-atelier', { method: 'POST', body: JSON.stringify({ atelier_id }) }); },
+    // ---- copies des groupes (texte de l'exercice, photos des réponses, retour publié au groupe)
+    saveAtelierGroupe(atelier_id, groupe_id, champs) {
+      return this._req('/rest/v1/atelier_groupe?on_conflict=atelier_id,groupe_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify(Object.assign({ atelier_id, groupe_id, updated_at: new Date().toISOString() }, champs)) });
+    },
+    async uploadCopie(atelier_id, groupe_id, file, nom) {
+      const ext = file.type === 'application/pdf' ? 'pdf' : 'jpg';
+      const path = `${atelier_id}/${groupe_id}/${crypto.randomUUID()}.${ext}`;
+      await this._req(`/storage/v1/object/copies/${path}`, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+      return { path, nom: nom || file.name || 'copie', type: file.type || '' };
+    },
+    deleteCopie(path) { return this._req(`/storage/v1/object/copies/${path}`, { method: 'DELETE' }).catch(() => {}); },
+    async lienCopie(path) {
+      const r = await this._req(`/storage/v1/object/sign/copies/${path}`, { method: 'POST', body: JSON.stringify({ expiresIn: 3600 }) });
+      return this.url + '/storage/v1' + (r.signedURL || r.signedUrl);
+    },
+    analyserCopies(atelier_id, groupe_id) { return this._req('/functions/v1/retour-groupe', { method: 'POST', body: JSON.stringify({ atelier_id, groupe_id }) }); },
     messageLu(code, id) { return this.rpc('message_lu', { p_code: code, p_id: id }); },
     async lienPieceJointe(path) {
       const r = await this._req(`/storage/v1/object/sign/messages/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', body: JSON.stringify({ expiresIn: 21600 }) });
