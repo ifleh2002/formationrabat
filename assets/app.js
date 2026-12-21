@@ -204,6 +204,11 @@
       await this._req(`/rest/v1/atelier_rapports?atelier_id=eq.${atelier_id}`, { method: 'DELETE' });
       return this._req(`/rest/v1/atelier_groupe?atelier_id=eq.${atelier_id}`, { method: 'PATCH', body: JSON.stringify({ photos: [], retour: '', retour_publie: false, retour_modele: null }) }).catch((e) => { if (!/atelier_groupe|schema cache/.test(e.message)) throw e; });
     },
+    interpreterAtelier(atelier_id) { return this._req('/functions/v1/retour-groupe', { method: 'POST', body: JSON.stringify({ atelier_id, tous: true }) }); },
+    async retourCommun(atelier_id, groupes, retour, publie) {
+      return this._req('/rest/v1/atelier_groupe?on_conflict=atelier_id,groupe_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify(groupes.map((groupe_id) => ({ atelier_id, groupe_id, retour, retour_publie: publie, updated_at: new Date().toISOString() }))) });
+    },
     analyserCopies(atelier_id, groupe_id) { return this._req('/functions/v1/retour-groupe', { method: 'POST', body: JSON.stringify({ atelier_id, groupe_id }) }); },
     messageLu(code, id) { return this.rpc('message_lu', { p_code: code, p_id: id }); },
     async lienPieceJointe(path) {

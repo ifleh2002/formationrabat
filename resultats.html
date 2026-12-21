@@ -534,37 +534,34 @@ document.addEventListener('DOMContentLoaded', () => {
     img.onerror = () => { URL.revokeObjectURL(u); ko(new Error('Photo illisible (format HEIC ? réglez l\'appareil sur JPEG ou faites une capture).')); };
     img.src = u;
   });
-  const promptGroupe = (a, gid) => {
-    const ag = agDe(a.id, gid); const qs = qListe(a);
-    const r = (D.atelierReponses || []).find(x => x.atelier_id === a.id && x.groupe_id === gid);
-    return `Tu es l'assistant du formateur de la formation « Intelligence en santé publique avec application de l'IA » (DELM / CNOUSP, Rabat). Lis la réponse d'un groupe à un exercice d'atelier (texte ci-dessous et, s'il y en a, photos jointes de leur copie) et rédige en français un retour très court adressé directement au groupe (« vous »), 6 lignes au maximum, chacune commençant par un mot-clé en gras : **Remarque :** ce qui est juste ; **Ajustement :** l'erreur ou l'oubli principal et la correction attendue ; **Conseil :** un conseil concret pour la suite. Bienveillant, précis, sans nom de personne, pas de titre. Signale ce qui est illisible. N'invente rien.
+  const commun = (a) => (D.atelierGroupe || []).find(x => x.atelier_id === a.id && x.retour) || null;
+  const promptTous = (a, gs) => {
+    const qs = qListe(a);
+    const blocs = gs.map(g => { const ag = agDe(a.id, g.id); const r = (D.atelierReponses || []).find(x => x.atelier_id === a.id && x.groupe_id === g.id);
+      return `### ${g.nom}\n${ag.texte ? 'Exercice du groupe :\n' + ag.texte + '\n' : ''}${r ? qs.map((q, k) => `Question ${k + 1} : ${(r.reponses?.[k] || '').trim() || '(pas de réponse)'}`).join('\n') : '(réponse sur copie photographiée, jointe)'}`; }).join('\n\n');
+    return `Tu es l'assistant du formateur de la formation « Intelligence en santé publique avec application de l'IA » (DELM / CNOUSP, Rabat). Voici les réponses de tous les groupes à un atelier (et, s'il y en a, les photos jointes de leurs copies). Interprète-les ENSEMBLE et rédige en français un retour très court adressé à tous les participants (« vous »), 6 lignes au maximum, chacune commençant par un mot-clé en gras : **Remarque :** ce qui est réussi dans l'ensemble (tu peux citer un groupe) ; **Ajustement :** l'erreur ou l'oubli le plus fréquent et la correction attendue ; **Conseil :** un conseil concret pour la suite. Pas de titre, aucun nom de personne, n'invente rien.
 
 Atelier du jour ${a.jour} : « ${a.titre} »
-${a.consigne ? 'Consigne : ' + a.consigne + '\n' : ''}${ag.texte ? 'Texte de l\'exercice de ce groupe :\n' + ag.texte + '\n' : ''}Questions :
+${a.consigne ? 'Consigne : ' + a.consigne + '\n' : ''}Questions :
 ${qs.map((q, k) => `${k + 1}. ${q}`).join('\n')}
 
-Réponses saisies sur le site :
-${r ? qs.map((q, k) => `Question ${k + 1} : ${(r.reponses?.[k] || '').trim() || '(pas de réponse)'}`).join('\n') : '(aucune : voir les photos jointes)'}`;
+Réponses des groupes :
+${blocs}`;
   };
   const aMatiere = (a, gid) => (agDe(a.id, gid).photos || []).length > 0
     || (D.atelierReponses || []).some(r => r.atelier_id === a.id && r.groupe_id === gid && (r.reponses || []).some(x => String(x || '').trim()));
   function blocGroupe(a, g) {
     const ag = agDe(a.id, g.id); const k = a.id + ':' + g.id; const b = agBrouillon[k] || {};
     const val = (c) => (typeof b[c] === 'string' ? b[c] : ag[c]) || '';
-    const pub = typeof b.retour_publie === 'boolean' ? b.retour_publie : ag.retour_publie;
     const photos = Array.isArray(ag.photos) ? ag.photos : [];
-    return `<div class="ag-bloc" data-ag="${k}"><h5>${esc(g.nom)} ${ag.retour_publie && ag.retour ? '<span class="tag in">retour publié</span>' : ag.retour ? '<span class="tag">retour à publier</span>' : ''}</h5>
+    return `<div class="ag-bloc" data-ag="${k}"><h5>${esc(g.nom)} ${aMatiere(a, g.id) ? '<span class="tag in">a répondu</span>' : '<span class="tag">pas encore de réponse</span>'}</h5>
       <div class="champ"><label for="agt-${k}">Texte de l'exercice pour ce groupe <span class="sous">(affiché au groupe quand l'atelier est ouvert ; le passage qui suit une ligne « Texte : », jusqu'à la ligne vide, est celui que le bouton « Copier » copie pour l'IA)</span></label><textarea id="agt-${k}" class="ag-texte" rows="3" maxlength="20000">${esc(val('texte'))}</textarea></div>
       <div class="ag-copies"><b>Copies du groupe</b> ${photos.length ? photos.map((f, i) => `<span class="ag-fic"><button type="button" class="lien" data-agvoir="${k}:${i}">${f.type === 'application/pdf' ? 'PDF' : 'Photo'} ${i + 1}</button><button type="button" class="lien danger" data-agdel="${k}:${i}" aria-label="Retirer la copie ${i + 1}">retirer</button></span>`).join('') : '<span class="sous">aucune</span>'}
         <div class="actions"><label class="btn petit sec ag-camera">Photographier<input type="file" accept="image/*" capture="environment" data-agup="${k}" hidden></label>
         <label class="btn petit sec">Téléverser (photos, PDF)<input type="file" accept="image/*,application/pdf" multiple data-agup="${k}" hidden></label></div></div>
-      <div class="actions"><button type="button" class="btn petit" data-agia="${k}" ${photos.length || (D.atelierReponses || []).some(r => r.atelier_id === a.id && r.groupe_id === g.id) ? '' : 'disabled'}>${ag.retour ? 'Refaire l\'analyse avec Claude' : 'Analyser avec Claude'}</button>
-        <button type="button" class="btn petit sec" data-agcp="${k}" title="Consigne, texte et réponses à coller dans Claude.ai (joignez-y les photos)">Copier pour Claude.ai</button>
-        ${photos.length || ag.retour ? `<button type="button" class="btn petit danger" data-agraz="${k}">Effacer les copies et le retour</button>` : ''}</div>
-      <div class="m-ag"></div>
-      <div class="champ"><label for="agr-${k}">Retour au groupe : interprétation, ajustements et conseils <span class="sous">(modifiable)</span></label><textarea id="agr-${k}" class="ag-retour" rows="${val('retour') ? 9 : 3}" maxlength="30000">${esc(val('retour'))}</textarea></div>
-      <div class="actions"><label class="case" style="margin:0"><input type="checkbox" class="ag-pub" ${pub ? 'checked' : ''}> Visible par les membres du groupe (onglet « Ateliers »)</label>
-        <button type="button" class="btn petit" data-agsave="${k}">Enregistrer</button></div></div>`;
+      <div class="actions"><button type="button" class="btn petit sec" data-agsave="${k}">Enregistrer le texte</button>
+        ${photos.length ? `<button type="button" class="btn petit danger" data-agraz="${k}">Effacer les copies</button>` : ''}</div>
+      <div class="m-ag"></div></div>`;
   }
   const JOURS = [1, 2, 3, 4];
   const qListe = (a) => Array.isArray(a.questions) ? a.questions : [];
@@ -620,17 +617,25 @@ ${blocs || '(aucune réponse)'}`;
           <button class="btn petit sec" data-aedit="${a.id}">Modifier</button>
           <button class="btn petit danger" data-adel="${a.id}">Supprimer</button></div>
         ${a.mode === 'groupe' && D.atelierGroupe !== null && D.groupes.length ? (() => { const gs = D.groupes.filter(g => membres(g.id).length); const prets = gs.filter(g => aMatiere(a, g.id));
-          const pub = gs.filter(g => agDe(a.id, g.id).retour_publie && agDe(a.id, g.id).retour).length;
-          return `<div class="atel-ia"><div><b class="atel-compteur">${prets.length}/${gs.length}</b> groupes ont une réponse <span class="sous">(saisie par le rapporteur ou copie photographiée) · ${pub} retour(s) publié(s)</span></div>
-            <button type="button" class="btn" data-agall="${a.id}" ${prets.length ? '' : 'disabled title="Aucun groupe n\'a encore répondu"'}>Interpréter ${prets.length && prets.length < gs.length ? 'les ' + prets.length + ' groupe(s) qui ont répondu' : 'les ' + gs.length + ' groupes'} avec Claude et publier</button>
-            <div id="m-agall-${a.id}" style="width:100%"></div></div>`; })() : ''}
+          const c = commun(a); const tous = prets.length === gs.length && gs.length > 0; const brou = agBrouillon[a.id + ':commun'];
+          const val = typeof brou === 'string' ? brou : (c ? c.retour : '');
+          return `<div class="atel-ia"><div><b class="atel-compteur">${prets.length}/${gs.length}</b> groupes ont répondu <span class="sous">(saisie par le rapporteur ou copie photographiée)</span>
+              ${tous ? '' : `<div class="sous" style="margin:2px 0 0;font-size:var(--text-sm)">En attente : ${gs.filter(g => !prets.includes(g)).map(g => esc(g.nom)).join(', ')}</div>`}</div>
+            <div class="actions" style="margin:0"><button type="button" class="btn" data-agall="${a.id}" ${tous ? '' : 'disabled title="Disponible quand tous les groupes ont répondu"'}>${c ? 'Refaire l\'interprétation' : 'Interpréter les réponses des ' + gs.length + ' groupes'} avec Claude</button>
+              <button type="button" class="btn sec" data-agcpall="${a.id}" ${prets.length ? '' : 'disabled'} title="Les réponses de tous les groupes, à coller dans Claude.ai (joignez-y les photos)">Copier pour Claude.ai</button></div>
+            <div id="m-agall-${a.id}" style="width:100%"></div>
+            ${c || typeof brou === 'string' ? `<div class="champ" style="width:100%;margin:0"><label for="agc-${a.id}">Interprétation commune (6 lignes au maximum), modifiable ${c && c.retour_publie ? '<span class="tag in">visible par tous les inscrits</span>' : '<span class="tag">non publiée</span>'}</label>
+              <textarea id="agc-${a.id}" class="ag-commun" data-agc="${a.id}" rows="7" maxlength="30000">${esc(val)}</textarea></div>
+              <div class="actions" style="margin:0"><button type="button" class="btn petit" data-agcpub="${a.id}:1">Enregistrer et publier à tous les inscrits</button>
+              ${c && c.retour_publie ? `<button type="button" class="btn petit sec" data-agcpub="${a.id}:0">Masquer aux inscrits</button>` : ''}</div>`
+              : `<p class="sous" style="width:100%;margin:0;font-size:var(--text-sm)">Sans clé Claude : « Copier pour Claude.ai », collez dans Claude.ai, puis <button type="button" class="lien" data-agcvide="${a.id}">collez le résultat ici</button>.</p>`}</div>`; })() : ''}
         ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}
         ${manquants.length ? `<p class="sous">Pas encore de réponse : ${manquants.map(esc).join(', ')}.</p>` : ''}
         ${lignes || '<p class="sous">Aucune réponse pour le moment.</p>'}
         ${D.atelierGroupe === null ? '<p class="msg info" style="margin-top:var(--space-sm)">Textes, copies et retours par groupe : lancez d\'abord <b>migration-copies.sql</b> dans Supabase (SQL Editor).</p>'
-          : D.groupes.length ? `<div class="ag-zone"><h4 style="margin:0">Par groupe : texte de l'exercice, copies photographiées, retour de Claude <span class="sous" style="font-weight:400">(${(D.atelierGroupe || []).filter(x => x.atelier_id === a.id && x.retour_publie && x.retour).length} retour(s) publié(s))</span></h4>
+          : D.groupes.length ? `<div class="ag-zone"><h4 style="margin:0">Par groupe : texte de l'exercice et copies photographiées</h4>
             ${D.groupes.filter(g => membres(g.id).length).map(g => blocGroupe(a, g)).join('')}
-            ${(D.atelierGroupe || []).some(x => x.atelier_id === a.id && x.retour && !x.retour_publie) ? `<div class="actions"><button type="button" class="btn petit" data-agtout="${a.id}">Publier tous les retours prêts</button></div>` : ''}</div>` : ''}
+</div>` : ''}
         <div class="actions" style="margin-top:var(--space-md)"><button type="button" class="btn petit danger" data-atelraz="${a.id}">Tout effacer : réponses, copies et analyses de Claude</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">les textes des groupes et l'atelier restent</span></div>
         <div id="m-raz-${a.id}"></div>
         <div class="atel-rapport"><h4>Rapport de fin d'atelier</h4>
@@ -715,26 +720,32 @@ ${blocs || '(aucune réponse)'}`;
       catch (x) { b.disabled = false; message($('#m-gen-' + a.id), 'err', x.message); }
     });
     // ---- par groupe
+    const gsDe = () => D.groupes.filter(g => membres(g.id).length);
     $$('[data-agall]', z).forEach(b => b.onclick = async () => {
-      const aid = b.dataset.agall; const a = parId(aid); const m = $('#m-agall-' + aid);
-      const gs = D.groupes.filter(g => membres(g.id).length && aMatiere(a, g.id));
-      if (!confirm(`Claude va interpréter la réponse de ${gs.length} groupe(s) (6 lignes chacun) et l'afficher aussitôt aux membres de chaque groupe. Vous pourrez ensuite modifier ou masquer chaque retour. Continuer ?`)) return;
-      b.disabled = true; let fait = 0;
-      message(m, 'info', `Claude interprète ${gs.length} groupe(s) en parallèle (environ une minute)…`);
-      const res = await Promise.allSettled(gs.map(async g => {
-        await API.analyserCopies(aid, g.id); await API.saveAtelierGroupe(aid, g.id, { retour_publie: true }); delete agBrouillon[aid + ':' + g.id];
-        fait++; message(m, 'info', `${fait}/${gs.length} groupe(s) interprété(s)…`);
-      }));
-      const ko = res.map((r, i) => r.status === 'rejected' ? `${gs[i].nom} : ${r.reason.message}` : null).filter(Boolean);
-      atelOuvert.add(aid); await charger();
-      message($('#m-agall-' + aid), ko.length ? 'err' : 'ok', ko.length
-        ? `${gs.length - ko.length} retour(s) publié(s). Échec pour ${ko.join(' ; ')}. En attendant : « Copier pour Claude.ai » dans le bloc du groupe.`
-        : `${gs.length} retour(s) publié(s) : chaque inscrit voit celui de son groupe dans « Ateliers ».`);
+      const aid = b.dataset.agall; const m = $('#m-agall-' + aid);
+      if (!confirm('Claude va lire ensemble les réponses de tous les groupes et rédiger une interprétation commune de 6 lignes au maximum, affichée aussitôt à tous les inscrits. Vous pourrez la modifier ou la masquer. Continuer ?')) return;
+      b.disabled = true; message(m, 'info', 'Claude lit les réponses de tous les groupes (environ une minute)…');
+      try { await API.interpreterAtelier(aid); delete agBrouillon[aid + ':commun']; atelOuvert.add(aid); await charger(); message($('#m-agall-' + aid), 'ok', 'Interprétation publiée : tous les inscrits la voient dans « Ateliers ».'); }
+      catch (x) {
+        b.disabled = false;
+        message(m, 'err', (/Failed to fetch|404/.test(x.message) ? 'L\'interprétation automatique n\'est pas encore activée.' : x.message) + ' En attendant : « Copier pour Claude.ai ».');
+      }
+    });
+    $$('[data-agcpall]', z).forEach(b => b.onclick = () => copier(promptTous(parId(b.dataset.agcpall), gsDe()), b));
+    $$('[data-agcvide]', z).forEach(b => b.onclick = () => { agBrouillon[b.dataset.agcvide + ':commun'] = ''; atelOuvert.add(b.dataset.agcvide); ateliersVue(); $('#agc-' + b.dataset.agcvide)?.focus(); });
+    $$('[data-agc]', z).forEach(t => t.addEventListener('input', () => { agBrouillon[t.dataset.agc + ':commun'] = t.value; }));
+    $$('[data-agcpub]', z).forEach(b => b.onclick = async () => {
+      const [aid, pub] = b.dataset.agcpub.split(':'); const t = $('#agc-' + aid).value.trim(); const m = $('#m-agall-' + aid);
+      if (pub === '1' && !t) return message(m, 'err', 'L\'interprétation est vide.');
+      b.disabled = true;
+      try { await API.retourCommun(aid, gsDe().map(g => g.id), t, pub === '1'); delete agBrouillon[aid + ':commun']; atelOuvert.add(aid); await charger();
+        message($('#m-agall-' + aid), 'ok', pub === '1' ? 'Interprétation enregistrée et visible par tous les inscrits.' : 'Interprétation masquée aux inscrits.'); }
+      catch (x) { b.disabled = false; message(m, 'err', x.message); }
     });
     $$('[data-agraz]', z).forEach(b => b.onclick = async () => {
-      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer : effacer copies et retour ?'; return; }
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer : effacer les copies ?'; return; }
       const { aid, gid } = cle(b.dataset.agraz); b.disabled = true;
-      try { await API.effacerCopiesGroupe(aid, gid, agDe(aid, gid).photos || []); delete agBrouillon[b.dataset.agraz]; atelOuvert.add(aid); await charger(); }
+      try { await API.supprimerFichiersCopies(agDe(aid, gid).photos || []); await API.saveAtelierGroupe(aid, gid, { photos: [] }); delete agBrouillon[b.dataset.agraz]; atelOuvert.add(aid); await charger(); }
       catch (x) { b.disabled = false; alert(x.message); }
     });
     $$('[data-atelraz]', z).forEach(b => b.onclick = async () => {
@@ -750,7 +761,7 @@ ${blocs || '(aucune réponse)'}`;
     });
     const cle = (k) => { const [aid, gid] = k.split(':'); return { aid, gid, a: parId(aid), bloc: z.querySelector(`[data-ag="${aid}:${gid}"]`) }; };
     $$('.ag-bloc', z).forEach(bl => bl.addEventListener('input', () => {
-      agBrouillon[bl.dataset.ag] = { texte: $('.ag-texte', bl).value, retour: $('.ag-retour', bl).value, retour_publie: $('.ag-pub', bl).checked };
+      agBrouillon[bl.dataset.ag] = { texte: $('.ag-texte', bl).value };
     }));
     const enregistrer = async (k, champs) => {
       const { aid, gid } = cle(k);
@@ -758,7 +769,7 @@ ${blocs || '(aucune réponse)'}`;
     };
     $$('[data-agsave]', z).forEach(b => b.onclick = async () => {
       const { bloc } = cle(b.dataset.agsave); b.disabled = true;
-      try { await enregistrer(b.dataset.agsave, { texte: $('.ag-texte', bloc).value.trim(), retour: $('.ag-retour', bloc).value.trim(), retour_publie: $('.ag-pub', bloc).checked }); }
+      try { await enregistrer(b.dataset.agsave, { texte: $('.ag-texte', bloc).value.trim() }); }
       catch (x) { b.disabled = false; message($('.m-ag', bloc), 'err', x.message); }
     });
     $$('[data-agup]', z).forEach(inp => inp.onchange = async () => {
@@ -773,7 +784,7 @@ ${blocs || '(aucune réponse)'}`;
           photos.push(await API.uploadCopie(aid, gid, blob, fichiers[i].name));
         }
         const b = agBrouillon[k]; // garde le texte en cours de saisie
-        await enregistrer(k, Object.assign({ photos }, b ? { texte: b.texte, retour: b.retour, retour_publie: b.retour_publie } : {}));
+        await enregistrer(k, Object.assign({ photos }, b ? { texte: b.texte } : {}));
       } catch (x) { message(m, 'err', x.message); }
     });
     $$('[data-agvoir]', z).forEach(b => b.onclick = async () => {
@@ -785,24 +796,6 @@ ${blocs || '(aucune réponse)'}`;
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'confirmer ?'; return; }
       const [aid, gid, i] = b.dataset.agdel.split(':'); const photos = [...agDe(aid, gid).photos]; const [f] = photos.splice(Number(i), 1);
       try { await API.deleteCopie(f.path); await enregistrer(aid + ':' + gid, { photos }); } catch (x) { alert(x.message); }
-    });
-    $$('[data-agcp]', z).forEach(b => b.onclick = () => { const { a, gid } = cle(b.dataset.agcp); copier(promptGroupe(a, gid), b); });
-    $$('[data-agia]', z).forEach(b => b.onclick = async () => {
-      const k = b.dataset.agia; const { aid, gid, bloc } = cle(k); const m = $('.m-ag', bloc); b.disabled = true;
-      if (agBrouillon[k]?.texte !== undefined) { try { await API.saveAtelierGroupe(aid, gid, { texte: agBrouillon[k].texte.trim() }); } catch (x) { /* l'analyse dira l'erreur */ } }
-      message(m, 'info', 'Claude lit la copie du groupe et rédige le retour (30 secondes à une minute)…');
-      try { await API.analyserCopies(aid, gid); delete agBrouillon[k]; agOuvert.add(aid); atelOuvert.add(aid); await charger(); }
-      catch (x) {
-        b.disabled = false;
-        message(m, 'err', (/Failed to fetch|404/.test(x.message) ? 'L\'analyse automatique n\'est pas encore activée.' : x.message)
-          + ' En attendant : « Copier pour Claude.ai », collez dans Claude.ai avec les photos, puis collez le retour obtenu ci-dessous et enregistrez.');
-      }
-    });
-    $$('[data-agtout]', z).forEach(b => b.onclick = async () => {
-      const aid = b.dataset.agtout; const l = (D.atelierGroupe || []).filter(x => x.atelier_id === aid && x.retour && !x.retour_publie);
-      if (!confirm(`Publier ${l.length} retour(s) aux groupes concernés ?`)) return;
-      b.disabled = true;
-      try { for (const x of l) await API.saveAtelierGroupe(aid, x.groupe_id, { retour_publie: true }); agOuvert.add(aid); await charger(); } catch (x) { b.disabled = false; alert(x.message); }
     });
   }
 

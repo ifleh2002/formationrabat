@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
          ${d.extrait ? `<div class="extrait-ia"><div class="sous" style="margin:0 0 4px;font-size:var(--text-sm)">Texte à coller dans l'outil d'IA</div><div class="texte-groupe" id="tg-${a.id}">${esc(d.extrait)}</div>
            <div class="actions" style="margin-top:4px"><button type="button" class="btn petit" data-copier="${a.id}">Copier ce texte</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">puis collez-le dans l'outil d'IA (ChatGPT, Claude, Gemini…)</span></div></div>` : ''}
          ${d.apres ? `<div class="texte-groupe consigne-g">${esc(d.apres)}</div>` : ''}</div>` : '';
-    const retour = a.retour ? `<div class="retour-groupe"><h4 style="margin-top:0">Retour du formateur${a.groupe ? ' à ' + esc(a.groupe) : ''}</h4>${md(a.retour)}</div>` : '';
+    const retour = a.retour ? `<div class="retour-groupe"><h4 style="margin-top:0">Interprétation des réponses des groupes</h4>${md(a.retour)}</div>` : '';
     return `<section class="carte atelier-p" style="margin-bottom:var(--space-lg)"><h3 style="margin-top:0">Jour ${a.jour} · ${esc(a.titre)} <span class="tag">${groupe ? 'réponse collective' : 'réponse individuelle'}</span></h3>
       ${a.consigne ? `<p class="atel-texte">${esc(a.consigne)}</p>` : ''}${texte}${entete}${corps}${retour}</section>`;
   }

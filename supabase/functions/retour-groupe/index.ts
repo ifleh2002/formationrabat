@@ -1,7 +1,8 @@
-// Retour à un groupe rédigé par Claude : lit le texte de l'exercice du groupe, ses réponses saisies sur le site et les photos / PDF
-// de sa copie (bucket privé « copies »), puis rédige interprétation, ajustements et conseils adressés au groupe.
-// Secret requis : ANTHROPIC_API_KEY ; ANTHROPIC_WORKSPACE_ID facultatif. Requête : { atelier_id, groupe_id } avec la session du formateur.
-// Aucun nom de participant n'est envoyé. Le retour est enregistré NON publié : le formateur le relit puis le publie.
+// Interprétation commune d'un atelier par Claude : lit ENSEMBLE les réponses de tous les groupes (saisies par les rapporteurs
+// et/ou copies photographiées, bucket privé « copies ») et rédige 6 lignes au maximum (remarque, ajustement, conseil),
+// enregistrées et publiées pour tous les groupes (atelier_groupe.retour). Le formateur peut ensuite les modifier ou les masquer.
+// Secret requis : ANTHROPIC_API_KEY ; ANTHROPIC_WORKSPACE_ID facultatif. Requête : { atelier_id, tous: true } avec la session du formateur.
+// Aucun nom de participant n'est envoyé.
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
@@ -14,16 +15,23 @@ const CORS = {
 const rep = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const SYSTEME = `Tu assistes le formateur d'une formation de 4 jours, « Intelligence en santé publique avec application de l'IA », destinée aux cadres de la surveillance épidémiologique du ministère de la Santé du Maroc (DELM, CNOUSP), avec l'OMS. Les participants font des exercices en groupes de 6 ; le rapporteur du groupe saisit la réponse commune sur le site, ou le formateur photographie la copie papier.
-Ta tâche : interpréter la réponse d'UN groupe et rédiger, en français, un retour très court adressé directement au groupe (« vous »), affiché à chacun de ses membres sur le site.
+const SYSTEME_TOUS = `Tu assistes le formateur d'une formation de 4 jours, « Intelligence en santé publique avec application de l'IA », destinée aux cadres de la surveillance épidémiologique du ministère de la Santé du Maroc (DELM, CNOUSP), avec l'OMS. Les participants font les exercices en groupes ; tu reçois les réponses de TOUS les groupes à un même atelier (saisies sur le site et/ou copies photographiées).
+Ta tâche : les interpréter ENSEMBLE et rédiger, en français, un retour très court adressé à tous les participants (« vous »), affiché à chacun sur le site.
 Format obligatoire : 6 lignes au maximum, chacune commençant par un mot-clé en gras :
-**Remarque :** ce qui est juste ou intéressant dans leur réponse (1 à 2 lignes) ;
-**Ajustement :** l'erreur, l'oubli ou l'imprécision principale et la correction attendue (1 à 2 lignes) ;
+**Remarque :** ce qui est réussi dans l'ensemble, en citant si utile un groupe par son nom (1 à 2 lignes) ;
+**Ajustement :** l'erreur, l'oubli ou la confusion la plus fréquente et la correction attendue (1 à 2 lignes) ;
 **Conseil :** un conseil concret pour la suite (1 à 2 lignes).
-Repères pour juger : vérification des sorties de l'IA, protection des données personnelles et loi 09-08, RSI, rigueur épidémiologique, méthode de prompt R-T-C-C-I (Rôle, Tâche, Contexte, Contraintes, Itération).
-Règles : bienveillant, précis, phrases courtes, pas de titre ni de liste ; n'invente rien ; ne cite aucun nom de personne ; si un passage d'une copie est illisible ou si la réponse est vide ou hors sujet, dis-le en une ligne.`;
+Repères : vérification des sorties de l'IA, protection des données personnelles et loi 09-08, RSI, rigueur épidémiologique, méthode R-T-C-C-I (Rôle, Tâche, Contexte, Contraintes, Itération).
+Règles : bienveillant, précis, phrases courtes, pas de titre ni de liste ; n'invente rien ; aucun nom de personne ; si un groupe n'a pas répondu ou si une copie est illisible, ne l'invente pas.`;
 
-const MAX_FICHIERS = 10;
+// deno-lint-ignore no-explicit-any
+function erreur(e: any) {
+    if (e instanceof Anthropic.AuthenticationError) return rep(503, { error: "Clé ANTHROPIC_API_KEY refusée : vérifiez-la dans les secrets Supabase.", code: "non_configure" });
+    if (e instanceof Anthropic.RateLimitError) return rep(429, { error: "Trop de demandes à Claude, réessayez dans une minute." });
+    if (e instanceof Anthropic.APIError && /anthropic-workspace-id/.test(e.message)) return rep(503, { error: "Votre clé Anthropic n'est rattachée à aucun workspace : ajoutez dans Supabase le secret ANTHROPIC_WORKSPACE_ID (identifiant du workspace, visible dans console.anthropic.com > Settings > Workspaces), ou créez une clé dans un workspace.", code: "non_configure" });
+    if (e instanceof Anthropic.APIError) return rep(502, { error: `Erreur Claude (${e.status ?? "?"}) : ${e.message}` });
+    return rep(500, { error: "Erreur inattendue : " + (e as Error).message });
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -39,70 +47,61 @@ Deno.serve(async (req) => {
   const { data: adm } = await db.from("admins").select("email").ilike("email", mail.replace(/[\\%_]/g, (c) => "\\" + c)).maybeSingle();
   if (!adm) return rep(403, { error: "Réservé au formateur." });
 
-  let body: { atelier_id?: string; groupe_id?: string } = {};
+  let body: { atelier_id?: string; groupe_id?: string; tous?: boolean } = {};
   try { body = await req.json(); } catch { return rep(400, { error: "Requête invalide." }); }
   const { data: a } = await db.from("ateliers").select("*").eq("id", body.atelier_id ?? "").maybeSingle();
   if (!a) return rep(404, { error: "Atelier introuvable." });
-  const { data: g } = await db.from("groupes").select("id, nom").eq("id", body.groupe_id ?? "").maybeSingle();
-  if (!g) return rep(404, { error: "Groupe introuvable." });
-  const { data: ag } = await db.from("atelier_groupe").select("texte, photos").eq("atelier_id", a.id).eq("groupe_id", g.id).maybeSingle();
-  const { data: rs } = await db.from("atelier_reponses").select("reponses").eq("atelier_id", a.id).eq("groupe_id", g.id).maybeSingle();
-  const questions: string[] = Array.isArray(a.questions) ? a.questions : [];
-  const reps: string[] = Array.isArray(rs?.reponses) ? rs!.reponses : [];
-  const fichiers: { path: string; type?: string }[] = (Array.isArray(ag?.photos) ? ag!.photos : []).slice(0, MAX_FICHIERS);
-  if (!fichiers.length && !reps.some((x) => (x || "").trim())) return rep(400, { error: "Aucune copie ni réponse pour ce groupe : photographiez ou téléversez d'abord sa copie." });
-
-  // deno-lint-ignore no-explicit-any
-  const contenu: any[] = [];
-  for (const [i, f] of fichiers.entries()) {
-    const { data: blob, error } = await db.storage.from("copies").download(f.path);
-    if (error || !blob) return rep(500, { error: `Copie ${i + 1} introuvable dans le stockage : retirez-la puis renvoyez-la.` });
-    const data = encodeBase64(new Uint8Array(await blob.arrayBuffer()));
-    const pdf = (f.type || blob.type) === "application/pdf" || f.path.endsWith(".pdf");
-    contenu.push({ type: "text", text: `Copie ${i + 1} sur ${fichiers.length} :` });
-    contenu.push(pdf
-      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
-      : { type: "image", source: { type: "base64", media_type: blob.type && blob.type.startsWith("image/") ? blob.type : "image/jpeg", data } });
-  }
-  contenu.push({ type: "text", text: `Atelier du jour ${a.jour} : « ${a.titre} »
-Groupe : ${g.nom}
-${a.consigne ? `Consigne donnée aux participants :\n${a.consigne}\n` : ""}${ag?.texte ? `Texte de l'exercice remis à ce groupe :\n<exercice>\n${ag.texte}\n</exercice>\n` : ""}
-Questions :
-${questions.map((q, k) => `${k + 1}. ${q}`).join("\n")}
-
-Réponses saisies sur le site par le groupe :
-${reps.some((x) => (x || "").trim()) ? questions.map((q, k) => `Question ${k + 1} : ${(reps[k] || "").trim() || "(pas de réponse)"}`).join("\n") : "(aucune : la réponse est sur la ou les copies photographiées ci-dessus)"}
-
-${fichiers.length ? `Les ${fichiers.length} copie(s) photographiée(s) ci-dessus contiennent la réponse écrite du groupe.` : ""}
-Rédige le retour au groupe.` });
-
   const ws = Deno.env.get("ANTHROPIC_WORKSPACE_ID")?.trim();
   const client = new Anthropic({ apiKey: cle, defaultHeaders: ws ? { "anthropic-workspace-id": ws } : undefined });
-  try {
+  const questions: string[] = Array.isArray(a.questions) ? a.questions : [];
+
+  // ---- Interprétation commune : les réponses de tous les groupes lues ENSEMBLE, publiée à tous les groupes.
+  {
+    const { data: groupes } = await db.from("groupes").select("id, nom, ordre").order("ordre");
+    const { data: membres } = await db.from("participants").select("groupe_id").not("groupe_id", "is", null);
+    const actifs = (groupes ?? []).filter((g) => (membres ?? []).some((m) => m.groupe_id === g.id));
+    const { data: ags } = await db.from("atelier_groupe").select("groupe_id, texte, photos").eq("atelier_id", a.id);
+    const { data: rss } = await db.from("atelier_reponses").select("groupe_id, reponses").eq("atelier_id", a.id).not("groupe_id", "is", null);
     // deno-lint-ignore no-explicit-any
-    const r: any = await client.beta.messages.create({
-      model: "claude-opus-5-5",
-      max_tokens: 4000,
-      output_config: { effort: "medium" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: SYSTEME,
-      messages: [{ role: "user", content: contenu }],
-    // deno-lint-ignore no-explicit-any
-    } as any);
-    if (r.stop_reason === "refusal") return rep(502, { error: "Claude a refusé d'analyser cette copie." });
-    // deno-lint-ignore no-explicit-any
-    const texte = (r.content as any[]).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-    if (!texte) return rep(502, { error: "Réponse vide de Claude, réessayez." });
-    const ligne = { atelier_id: a.id, groupe_id: g.id, retour: texte, retour_modele: r.model, updated_at: new Date().toISOString() };
-    const { error } = await db.from("atelier_groupe").upsert(ligne, { onConflict: "atelier_id,groupe_id" });
-    if (error) return rep(500, { error: "Retour rédigé mais non enregistré : " + error.message, retour: texte });
-    return rep(200, ligne);
-  } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return rep(503, { error: "Clé ANTHROPIC_API_KEY refusée : vérifiez-la dans les secrets Supabase.", code: "non_configure" });
-    if (e instanceof Anthropic.RateLimitError) return rep(429, { error: "Trop de demandes à Claude, réessayez dans une minute." });
-    if (e instanceof Anthropic.APIError && /anthropic-workspace-id/.test(e.message)) return rep(503, { error: "Votre clé Anthropic n'est rattachée à aucun workspace : ajoutez dans Supabase le secret ANTHROPIC_WORKSPACE_ID (identifiant du workspace, visible dans console.anthropic.com > Settings > Workspaces), ou créez une clé dans un workspace.", code: "non_configure" });
-    if (e instanceof Anthropic.APIError) return rep(502, { error: `Erreur Claude (${e.status ?? "?"}) : ${e.message}` });
-    return rep(500, { error: "Erreur inattendue : " + (e as Error).message });
+    const contenu: any[] = []; let nbFichiers = 0; let nbRep = 0;
+    for (const g of actifs) {
+      const ag = (ags ?? []).find((x) => x.groupe_id === g.id);
+      const reps: string[] = Array.isArray((rss ?? []).find((x) => x.groupe_id === g.id)?.reponses) ? (rss ?? []).find((x) => x.groupe_id === g.id)!.reponses : [];
+      const fichiers: { path: string; type?: string }[] = (Array.isArray(ag?.photos) ? ag!.photos : []).slice(0, 4);
+      const aRep = reps.some((x) => (x || "").trim());
+      if (aRep || fichiers.length) nbRep++;
+      contenu.push({ type: "text", text: `### ${g.nom}\n${ag?.texte ? `Exercice remis à ce groupe :\n<exercice>\n${ag.texte}\n</exercice>\n` : ""}Réponses saisies sur le site :\n${aRep ? questions.map((q, k) => `Question ${k + 1} : ${(reps[k] || "").trim() || "(pas de réponse)"}`).join("\n") : "(aucune)"}${fichiers.length ? `\nCopie(s) photographiée(s) de ${g.nom} ci-dessous :` : ""}` });
+      for (const f of fichiers) {
+        const { data: blob } = await db.storage.from("copies").download(f.path);
+        if (!blob) continue;
+        nbFichiers++;
+        const data = encodeBase64(new Uint8Array(await blob.arrayBuffer()));
+        const pdf = (f.type || blob.type) === "application/pdf" || f.path.endsWith(".pdf");
+        contenu.push(pdf ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
+          : { type: "image", source: { type: "base64", media_type: blob.type && blob.type.startsWith("image/") ? blob.type : "image/jpeg", data } });
+      }
+    }
+    if (!nbRep) return rep(400, { error: "Aucun groupe n'a encore répondu." });
+    contenu.unshift({ type: "text", text: `Atelier du jour ${a.jour} : « ${a.titre} »\n${a.consigne ? `Consigne donnée aux participants :\n${a.consigne}\n` : ""}Questions :\n${questions.map((q, k) => `${k + 1}. ${q}`).join("\n")}\n\nRéponses des ${actifs.length} groupes${nbFichiers ? " (avec copies photographiées)" : ""} :` });
+    contenu.push({ type: "text", text: "Rédige l'interprétation commune." });
+    try {
+      // deno-lint-ignore no-explicit-any
+      const r: any = await client.beta.messages.create({
+        model: "claude-opus-5-5", max_tokens: 4000, output_config: { effort: "medium" },
+        betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        system: SYSTEME_TOUS, messages: [{ role: "user", content: contenu }],
+      // deno-lint-ignore no-explicit-any
+      } as any);
+      if (r.stop_reason === "refusal") return rep(502, { error: "Claude a refusé d'interpréter ces réponses." });
+      // deno-lint-ignore no-explicit-any
+      const texte = (r.content as any[]).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+      if (!texte) return rep(502, { error: "Réponse vide de Claude, réessayez." });
+      const t = new Date().toISOString();
+      const lignes = actifs.map((g) => ({ atelier_id: a.id, groupe_id: g.id, retour: texte, retour_publie: true, retour_modele: r.model, updated_at: t }));
+      const { error } = await db.from("atelier_groupe").upsert(lignes, { onConflict: "atelier_id,groupe_id" });
+      if (error) return rep(500, { error: "Interprétation rédigée mais non enregistrée : " + error.message, retour: texte });
+      return rep(200, { retour: texte, groupes: actifs.length });
+    } catch (e) { return erreur(e); }
   }
+  return rep(400, { error: "Requête invalide : l'interprétation porte sur tous les groupes de l'atelier." });
 });
