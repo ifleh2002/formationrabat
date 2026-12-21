@@ -131,6 +131,10 @@
     addGroupes(liste) { return this._req('/rest/v1/groupes', { method: 'POST', body: JSON.stringify(liste) }); },
     renameGroupe(id, nom) { return this._req(`/rest/v1/groupes?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ nom }) }); },
     deleteGroupe(id) { return this._req(`/rest/v1/groupes?id=eq.${id}`, { method: 'DELETE' }); },
+    async reinitGroupes() {
+      await this._req('/rest/v1/rapporteurs?jour=gte.1', { method: 'DELETE' }).catch(() => {});
+      return this._req('/rest/v1/participants?groupe_id=not.is.null', { method: 'PATCH', body: JSON.stringify({ groupe_id: null }) });
+    },
     setGroupe(pid, gid) { return this._req(`/rest/v1/participants?id=eq.${pid}`, { method: 'PATCH', body: JSON.stringify({ groupe_id: gid || null }) }); },
     // ---- messagerie
     async envoyerMessage(m) {

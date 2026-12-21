@@ -350,6 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <form id="f-grp-n" class="grp-ligne"><label for="grp-n">Créer</label><input type="number" id="grp-n" min="1" max="40" value="${D.groupes.length ? 1 : 7}" style="width:5.5rem"><span>groupe(s) numérotés</span><button class="btn petit">Créer</button></form>
         <form id="f-grp-nom" class="grp-ligne"><label for="grp-nom">ou un groupe nommé</label><input type="text" id="grp-nom" maxlength="60" placeholder="Ex. Groupe Oriental"><button class="btn petit sec">Ajouter</button></form>
         ${D.groupes.length && sans.length ? `<div class="grp-ligne"><button class="btn petit" id="grp-auto">Répartir les ${sans.length} inscrit(s) sans groupe</button><span class="sous" style="margin:0;font-size:var(--text-sm)">dans les groupes les moins remplis, en mélangeant les structures</span></div>` : ''}
+        ${D.participants.some(p => p.groupe_id) ? `<div class="grp-ligne"><button class="btn petit danger" id="grp-zero">Remettre la répartition à zéro</button><span class="sous" style="margin:0;font-size:var(--text-sm)">tous les inscrits redeviennent « sans groupe » et les rapporteurs sont effacés ; les groupes, les ateliers et les réponses déjà saisies restent</span></div>` : ''}
         <div class="grp-ligne"><label for="grp-k">Répartition équilibrée en</label><input type="number" id="grp-k" min="2" max="20" value="${grpK}" style="width:5.5rem"><span>groupes</span><button class="btn petit" id="grp-equi">Proposer une répartition</button></div>
         <p class="sous" style="margin:0;font-size:var(--text-sm)">Régions et structures différentes dans chaque groupe, moyennes au diagnostic initial et usage de l'IA équilibrés entre groupes. Rien n'est modifié avant « Appliquer ».</p>
         <div id="grp-prop"></div>
@@ -370,6 +371,13 @@ document.addEventListener('DOMContentLoaded', () => {
     $('#f-grp-nom').onsubmit = async (e) => {
       e.preventDefault(); const nom = $('#grp-nom').value.trim(); if (!nom) return;
       try { await API.addGroupes([{ nom, ordre: D.groupes.reduce((m, g) => Math.max(m, g.ordre || 0), 0) + 1 }]); await charger(); } catch (x) { err(x); }
+    };
+    if ($('#grp-zero')) $('#grp-zero').onclick = async (e) => {
+      const b = e.target; const n = D.participants.filter(p => p.groupe_id).length;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = `Confirmer : retirer ${n} inscrit(s) de leur groupe ?`; return; }
+      b.disabled = true;
+      try { await API.reinitGroupes(); await charger(); message($('#m-grp'), 'ok', 'Répartition remise à zéro : tout le monde est « sans groupe ». Vous pouvez relancer la répartition équilibrée.'); }
+      catch (x) { err(x); b.disabled = false; }
     };
     if ($('#grp-auto')) $('#grp-auto').onclick = async (e) => {
       e.target.disabled = true;
@@ -776,6 +784,31 @@ ${blocs || '(aucune réponse)'}`;
     }).join('');
   }
 
+  // Doublons : même nom et même prénom (sans tenir compte des majuscules ni des espaces en trop).
+  // Fiche gardée : celle qui a le plus d'activité (diagnostic, quiz, ateliers), puis celle qui a un e-mail, un groupe, puis la plus ancienne.
+  function doublons() {
+    const z = $('#dbl-zone'); const cle = (p) => [p.nom, p.prenom].map(x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase()).join('|');
+    const act = (id) => D.diagnostics.filter(x => x.participant_id === id).length + D.attempts.filter(x => x.participant_id === id).length
+      + (D.atelierReponses || []).filter(x => x.participant_id === id).length + (D.rapporteurs || []).filter(x => x.participant_id === id).length;
+    const paquets = {}; D.participants.forEach(p => (paquets[cle(p)] = paquets[cle(p)] || []).push(p));
+    const lots = Object.values(paquets).filter(l => l.length > 1).map(l => {
+      const tri = l.slice().sort((a, b) => act(b.id) - act(a.id) || (b.email ? 1 : 0) - (a.email ? 1 : 0) || (b.groupe_id ? 1 : 0) - (a.groupe_id ? 1 : 0) || new Date(a.created_at) - new Date(b.created_at));
+      return { garde: tri[0], suppr: tri.slice(1) };
+    });
+    if (!lots.length) { z.innerHTML = '<p class="msg ok" style="margin:var(--space-sm) 0 0">Aucun doublon : chaque nom et prénom n\'apparaît qu\'une fois.</p>'; return; }
+    const desc = (p) => `code <b>${esc(p.code)}</b>, ${esc(p.email || 'sans e-mail')}, ${esc(nomGroupe(p.groupe_id) || 'sans groupe')}, inscrit le ${new Date(p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}, ${act(p.id)} réponse(s)`;
+    const n = lots.reduce((s, l) => s + l.suppr.length, 0);
+    z.innerHTML = `<div class="table-wrap" style="margin-top:var(--space-sm)"><table><thead><tr><th>Inscrit</th><th>Fiche gardée</th><th>Fiche(s) supprimée(s)</th></tr></thead><tbody>
+      ${lots.map(l => `<tr><td><b>${esc(l.garde.nom)}</b> ${esc(App.prenom(l.garde.prenom))}</td><td>${desc(l.garde)}</td><td>${l.suppr.map(p => `<div>${desc(p)}${act(p.id) ? ' <span class="tag out">ses réponses seront effacées</span>' : ''}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+      <p class="sous" style="font-size:var(--text-sm)">Si un participant a déjà reçu un code supprimé, renvoyez-lui le code de la fiche gardée (« Envoyer le code »).</p>
+      <div class="actions"><button class="btn danger" id="dbl-ok">Supprimer ${n} fiche(s) en double</button><button class="btn sec" id="dbl-annul">Annuler</button></div><div id="dbl-m"></div>`;
+    $('#dbl-annul').onclick = () => { z.innerHTML = ''; };
+    $('#dbl-ok').onclick = async (e) => {
+      e.target.disabled = true; let k = 0;
+      try { for (const l of lots) for (const p of l.suppr) { await API.deleteParticipant(p.id); k++; } await charger(); message($('#flash-part'), 'ok', `${k} fiche(s) en double supprimée(s).`); }
+      catch (x) { message($('#dbl-m'), 'err', `${k} supprimée(s), puis erreur : ${x.message}`); e.target.disabled = false; }
+    };
+  }
   function participants() {
     const f = filtre.toLowerCase();
     const liste = R.lignes.filter(l => !f || [l.p.nom, l.p.prenom, l.p.profession, l.p.structure, l.p.region, l.p.code].join(' ').toLowerCase().includes(f));
@@ -796,7 +829,8 @@ ${blocs || '(aucune réponse)'}`;
         <td>${esc(l.p.email || '')}</td><td>${esc(l.p.telephone || '')}</td><td>${l.pre ? esc(l.pre.niveau) : '—'}</td><td class="num">${l.nbQuiz}</td><td>${new Date(l.p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
         <td style="white-space:nowrap">${l.p.email ? `<button class="btn petit sec" data-envoi="${l.id}" title="Envoie son code à ${esc(l.p.email)}">Envoyer le code</button>` : '<button class="btn petit sec" disabled title="Pas d’adresse e-mail">Envoyer le code</button>'} <button class="btn petit sec" data-fiche="${l.id}">Fiche</button> <button class="btn petit danger" data-del="${l.id}">Supprimer</button></td></tr>`).join('') || '<tr><td colspan="14" class="sous">Aucun participant.</td></tr>'}</tbody></table></div>
       <p class="sous" style="font-size:14px;margin-top:10px">Un participant qui a perdu son code peut le retrouver ici. « Supprimer » efface aussi ses réponses. Pour effacer seulement un diagnostic ou un quiz, ouvrez sa « Fiche ». « Envoyer le code » lui envoie son code par e-mail.</p>`;
-    sec('part').insertAdjacentHTML('afterbegin', '<div id="flash-part"></div>');
+    sec('part').insertAdjacentHTML('afterbegin', '<div id="flash-part"></div><div class="carte" id="doublons" style="margin-bottom:var(--space-md)"><div class="grp-ligne" style="margin:0"><button class="btn petit sec" id="dbl-cherche">Supprimer les doublons</button><span class="sous" style="margin:0;font-size:var(--text-sm)">inscrits ayant exactement le même nom et le même prénom ; vous verrez la fiche gardée avant de confirmer</span></div><div id="dbl-zone"></div></div>');
+    $('#dbl-cherche').onclick = () => doublons();
     const inp = $('#filtre'); inp.oninput = () => { filtre = inp.value; participants(); const i2 = $('#filtre'); i2.focus(); i2.setSelectionRange(i2.value.length, i2.value.length); };
     $$('[data-fiche]', sec('part')).forEach(b => b.onclick = () => ouvrirFiche(b.dataset.fiche));
     $('details.ajout', sec('part')).ontoggle = (e) => { ajoutOuvert = e.target.open; };
