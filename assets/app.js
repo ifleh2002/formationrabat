@@ -190,6 +190,20 @@
       const r = await this._req(`/storage/v1/object/sign/copies/${path}`, { method: 'POST', body: JSON.stringify({ expiresIn: 3600 }) });
       return this.url + '/storage/v1' + (r.signedURL || r.signedUrl);
     },
+    async supprimerFichiersCopies(photos) {
+      const prefixes = (photos || []).map((f) => f.path).filter(Boolean);
+      if (prefixes.length) await this._req('/storage/v1/object/copies', { method: 'DELETE', body: JSON.stringify({ prefixes }) }).catch(() => {});
+    },
+    async effacerCopiesGroupe(atelier_id, groupe_id, photos) {
+      await this.supprimerFichiersCopies(photos);
+      return this._req(`/rest/v1/atelier_groupe?atelier_id=eq.${atelier_id}&groupe_id=eq.${groupe_id}`, { method: 'PATCH', body: JSON.stringify({ photos: [], retour: '', retour_publie: false, retour_modele: null }) });
+    },
+    async effacerAtelier(atelier_id, photos) {
+      await this.supprimerFichiersCopies(photos);
+      await this._req(`/rest/v1/atelier_reponses?atelier_id=eq.${atelier_id}`, { method: 'DELETE' });
+      await this._req(`/rest/v1/atelier_rapports?atelier_id=eq.${atelier_id}`, { method: 'DELETE' });
+      return this._req(`/rest/v1/atelier_groupe?atelier_id=eq.${atelier_id}`, { method: 'PATCH', body: JSON.stringify({ photos: [], retour: '', retour_publie: false, retour_modele: null }) }).catch((e) => { if (!/atelier_groupe|schema cache/.test(e.message)) throw e; });
+    },
     analyserCopies(atelier_id, groupe_id) { return this._req('/functions/v1/retour-groupe', { method: 'POST', body: JSON.stringify({ atelier_id, groupe_id }) }); },
     messageLu(code, id) { return this.rpc('message_lu', { p_code: code, p_id: id }); },
     async lienPieceJointe(path) {

@@ -557,7 +557,8 @@ ${r ? qs.map((q, k) => `Question ${k + 1} : ${(r.reponses?.[k] || '').trim() || 
         <div class="actions"><label class="btn petit sec ag-camera">Photographier<input type="file" accept="image/*" capture="environment" data-agup="${k}" hidden></label>
         <label class="btn petit sec">Téléverser (photos, PDF)<input type="file" accept="image/*,application/pdf" multiple data-agup="${k}" hidden></label></div></div>
       <div class="actions"><button type="button" class="btn petit" data-agia="${k}" ${photos.length || (D.atelierReponses || []).some(r => r.atelier_id === a.id && r.groupe_id === g.id) ? '' : 'disabled'}>${ag.retour ? 'Refaire l\'analyse avec Claude' : 'Analyser avec Claude'}</button>
-        <button type="button" class="btn petit sec" data-agcp="${k}" title="Consigne, texte et réponses à coller dans Claude.ai (joignez-y les photos)">Copier pour Claude.ai</button></div>
+        <button type="button" class="btn petit sec" data-agcp="${k}" title="Consigne, texte et réponses à coller dans Claude.ai (joignez-y les photos)">Copier pour Claude.ai</button>
+        ${photos.length || ag.retour ? `<button type="button" class="btn petit danger" data-agraz="${k}">Effacer les copies et le retour</button>` : ''}</div>
       <div class="m-ag"></div>
       <div class="champ"><label for="agr-${k}">Retour au groupe : interprétation, ajustements et conseils <span class="sous">(modifiable)</span></label><textarea id="agr-${k}" class="ag-retour" rows="${val('retour') ? 9 : 3}" maxlength="30000">${esc(val('retour'))}</textarea></div>
       <div class="actions"><label class="case" style="margin:0"><input type="checkbox" class="ag-pub" ${pub ? 'checked' : ''}> Visible par les membres du groupe (onglet « Ateliers »)</label>
@@ -620,9 +621,11 @@ ${blocs || '(aucune réponse)'}`;
         ${manquants.length ? `<p class="sous">Pas encore de réponse : ${manquants.map(esc).join(', ')}.</p>` : ''}
         ${lignes || '<p class="sous">Aucune réponse pour le moment.</p>'}
         ${D.atelierGroupe === null ? '<p class="msg info" style="margin-top:var(--space-sm)">Textes, copies et retours par groupe : lancez d\'abord <b>migration-copies.sql</b> dans Supabase (SQL Editor).</p>'
-          : D.groupes.length ? `<details class="ag-zone" data-agz="${a.id}" ${agOuvert.has(a.id) ? 'open' : ''}><summary><b>Par groupe : texte de l'exercice, copies photographiées, retour de Claude</b> <span class="sous">(${(D.atelierGroupe || []).filter(x => x.atelier_id === a.id && x.retour_publie && x.retour).length} retour(s) publié(s))</span></summary>
+          : D.groupes.length ? `<div class="ag-zone"><h4 style="margin:0">Par groupe : texte de l'exercice, copies photographiées, retour de Claude <span class="sous" style="font-weight:400">(${(D.atelierGroupe || []).filter(x => x.atelier_id === a.id && x.retour_publie && x.retour).length} retour(s) publié(s))</span></h4>
             ${D.groupes.filter(g => membres(g.id).length).map(g => blocGroupe(a, g)).join('')}
-            ${(D.atelierGroupe || []).some(x => x.atelier_id === a.id && x.retour && !x.retour_publie) ? `<div class="actions"><button type="button" class="btn petit" data-agtout="${a.id}">Publier tous les retours prêts</button></div>` : ''}</details>` : ''}
+            ${(D.atelierGroupe || []).some(x => x.atelier_id === a.id && x.retour && !x.retour_publie) ? `<div class="actions"><button type="button" class="btn petit" data-agtout="${a.id}">Publier tous les retours prêts</button></div>` : ''}</div>` : ''}
+        <div class="actions" style="margin-top:var(--space-md)"><button type="button" class="btn petit danger" data-atelraz="${a.id}">Tout effacer : réponses, copies et analyses de Claude</button><span class="sous" style="margin:0;align-self:center;font-size:var(--text-sm)">les textes des groupes et l'atelier restent</span></div>
+        <div id="m-raz-${a.id}"></div>
         <div class="atel-rapport"><h4>Rapport de fin d'atelier</h4>
           <div class="actions"><button class="btn petit" data-gen="${a.id}" ${reps.length ? '' : 'disabled'}>${rapport ? 'Régénérer le rapport avec Claude' : 'Générer le rapport avec Claude'}</button>
           <button class="btn petit sec" data-cprompt="${a.id}" ${reps.length ? '' : 'disabled'} title="Consigne et réponses (noms masqués) à coller dans Claude.ai">Copier pour Claude.ai</button>
@@ -705,7 +708,23 @@ ${blocs || '(aucune réponse)'}`;
       catch (x) { b.disabled = false; message($('#m-gen-' + a.id), 'err', x.message); }
     });
     // ---- par groupe
-    $$('details.ag-zone', z).forEach(d => d.addEventListener('toggle', () => { d.open ? agOuvert.add(d.dataset.agz) : agOuvert.delete(d.dataset.agz); }));
+    $$('[data-agraz]', z).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer : effacer copies et retour ?'; return; }
+      const { aid, gid } = cle(b.dataset.agraz); b.disabled = true;
+      try { await API.effacerCopiesGroupe(aid, gid, agDe(aid, gid).photos || []); delete agBrouillon[b.dataset.agraz]; atelOuvert.add(aid); await charger(); }
+      catch (x) { b.disabled = false; alert(x.message); }
+    });
+    $$('[data-atelraz]', z).forEach(b => b.onclick = async () => {
+      const aid = b.dataset.atelraz;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer : tout effacer pour cet atelier ?'; return; }
+      b.disabled = true;
+      const photos = (D.atelierGroupe || []).filter(x => x.atelier_id === aid).flatMap(x => x.photos || []);
+      try {
+        await API.effacerAtelier(aid, photos);
+        Object.keys(agBrouillon).filter(k => k.startsWith(aid + ':')).forEach(k => delete agBrouillon[k]);
+        atelOuvert.add(aid); await charger(); message($('#m-raz-' + aid), 'ok', 'Réponses, copies, retours et rapport de cet atelier effacés.');
+      } catch (x) { b.disabled = false; message($('#m-raz-' + aid), 'err', x.message); }
+    });
     const cle = (k) => { const [aid, gid] = k.split(':'); return { aid, gid, a: parId(aid), bloc: z.querySelector(`[data-ag="${aid}:${gid}"]`) }; };
     $$('.ag-bloc', z).forEach(bl => bl.addEventListener('input', () => {
       agBrouillon[bl.dataset.ag] = { texte: $('.ag-texte', bl).value, retour: $('.ag-retour', bl).value, retour_publie: $('.ag-pub', bl).checked };
