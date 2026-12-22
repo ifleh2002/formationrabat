@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PHI Skill · Formation PHI &amp; IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script>
+<style>.ps { font-size: 1.1rem; } .ps-c { border: 1px solid #cfd8df; border-radius: 10px; padding: 12px 16px; margin: 12px 0; background: #fafbfc; } .ps-c pre { white-space: pre-wrap; font-size: .95rem; margin: 8px 0 0; } .ps-res { border: 2px solid #d6e6f3; background: #eef5fb; border-radius: 10px; padding: 12px 16px; }</style>
+</head><body>
+<main><div class="wrap ps" style="max-width:1100px">
+  <h2>PHI Skill : les compétences finalisées</h2>
+  <p class="sous">Les prompts validés dans l'<a href="atelier-final.html">Atelier final</a>. « Générer le skill » les réunit en un seul fichier SKILL.md, puis le publie dans la page Documents des participants.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, esc, API, message } = App;
+  const { md, copier, telecharger, zip } = PhiAssistant;
+  if (!API.adminEmail()) { $('#zone').innerHTML = '<div class="msg info">Page réservée au formateur : connectez-vous dans l\'<a href="resultats.html">Espace formateur</a>.</div>'; return; }
+  let genere = sessionStorage.getItem('phi_skill_md') || '';
+  async function charger() {
+    let C; try { C = await API.competences(); } catch (e) { return message($('#zone'), 'err', e.message); }
+    const ok = C.filter(c => c.af_valide && (c.af_prompt || '').trim());
+    $('#zone').innerHTML = `<p><b>${ok.length}/6</b> compétences validées.${ok.length < 6 ? ' Les autres restent à valider dans l\'Atelier final (on peut générer quand même).' : ''}</p>
+      ${C.map(c => `<div class="ps-c"><b>${esc(c.nom)}</b> ${c.af_valide ? '<span class="tag in">Validée</span>' : '<span class="tag">Pas encore validée</span>'}
+        ${c.af_valide ? `<pre>${esc(c.af_prompt)}</pre>` : ''}</div>`).join('')}
+      <div class="actions"><button type="button" class="btn" id="ps-gen" ${ok.length ? '' : 'disabled'}>Générer le skill avec Claude</button></div>
+      <div id="m-ps"></div>
+      <div id="ps-out"></div>`;
+    $('#ps-gen').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; message($('#m-ps'), 'info', 'Claude assemble le skill (30 à 60 secondes)…');
+      try { const r = await API.genererSkill(); genere = r.md; sessionStorage.setItem('phi_skill_md', genere); message($('#m-ps'), 'ok', `Skill généré à partir de ${r.n} compétence(s). Relisez-le puis publiez-le.`); sortie(); }
+      catch (x) { message($('#m-ps'), 'err', x.message); }
+      b.disabled = false;
+    };
+    sortie();
+  }
+  function sortie() {
+    if (!genere) return;
+    $('#ps-out').innerHTML = `<h3>Skill généré</h3><div class="actions"><button type="button" class="btn" id="ps-pub">Publier dans Documents (participants)</button>
+        <button type="button" class="btn sec" id="ps-cp">Copier</button><button type="button" class="btn sec" id="ps-dl">Télécharger SKILL.md</button></div>
+      <div id="m-pub"></div><div class="ps-res">${md(genere)}</div>`;
+    $('#ps-cp').onclick = (e) => copier(genere, e.currentTarget);
+    $('#ps-dl').onclick = () => telecharger('SKILL.md', genere);
+    $('#ps-pub').onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true; message($('#m-pub'), 'info', 'Publication…');
+      try {
+        const f1 = new File([genere], 'Assistant-PHI-SKILL.md', { type: 'text/markdown' });
+        const u1 = await API.uploadFile(f1);
+        await API.addRessource({ titre: 'Assistant PHI : le skill de la formation (SKILL.md)', description: 'Les compétences validées ensemble le 22 décembre. À coller dans Claude, ChatGPT ou Gemini, ou à importer comme skill.', jour: 2, type: 'fichier', url: u1.url, storage_path: u1.path, visible: true });
+        if (zip) {
+          const z = zip([{ nom: 'assistant-phi/SKILL.md', data: genere }]);
+          const f2 = new File([z], 'assistant-phi.zip', { type: 'application/zip' });
+          const u2 = await API.uploadFile(f2);
+          await API.addRessource({ titre: 'Assistant PHI pour Claude (.zip à importer comme skill)', description: 'Dans Claude : Paramètres > Capacités > Skills > importer ce fichier.', jour: 2, type: 'fichier', url: u2.url, storage_path: u2.path, visible: true });
+        }
+        message($('#m-pub'), 'ok', 'Publié : les participants le voient dans la page Documents (jour 2).');
+      } catch (x) { message($('#m-pub'), 'err', x.message); b.disabled = false; }
+    };
+  }
+  charger();
+});
+</script>
+</body></html>

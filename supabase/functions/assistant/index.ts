@@ -122,13 +122,64 @@ Deno.serve(async (req) => {
   const action = String(b.action || "");
 
   // ------------------------------------------------------------ formateur
-  if (action === "mettre_au_propre") {
+  if (["mettre_au_propre", "tester", "generer_skill"].includes(action)) {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await db.auth.getUser(jwt);
     const mail = u?.user?.email?.toLowerCase();
     if (!mail) return rep(401, { error: "Connexion formateur requise." });
     const { data: adm } = await db.from("admins").select("email").ilike("email", mail.replace(/[\\%_]/g, (c) => "\\" + c)).maybeSingle();
     if (!adm) return rep(403, { error: "Réservé au formateur." });
+  }
+  // Atelier final (projeté par le formateur) : applique un prompt modifiable à un signal, sans quota.
+  if (action === "tester") {
+    const prompt = String(b.prompt || "").slice(0, 20000).trim();
+    const signal = String(b.signal || "").slice(0, 20000).trim();
+    const regles = String(b.regles || "").slice(0, 20000).trim();
+    if (!prompt || !signal) return rep(400, { error: "Il faut un prompt et un signal." });
+    const client = claude();
+    if (!client) return rep(503, { error: "Clé ANTHROPIC_API_KEY absente dans Supabase." });
+    const system = `${SYSTEME}\n\n<competence>\n${prompt}\n</competence>${regles ? `\n\n<regles_communes>\n${regles}\n</regles_communes>` : ""}`;
+    try {
+      const sortie = await appeler(client, system, [{ role: "user", content: signal }], "low");
+      return rep(200, { sortie });
+    } catch (e) {
+      if ((e as Error).message === "refus") return rep(502, { error: "Claude n'a pas pu traiter ce signal." });
+      return erreurClaude(e);
+    }
+  }
+  // PHI Skill : Claude réunit les prompts validés en un seul fichier SKILL.md.
+  if (action === "generer_skill") {
+    const { data: cs } = await db.from("competences").select("slug, nom, ordre, af_prompt, af_valide").order("ordre");
+    const ok = (cs || []).filter((c) => c.af_valide && c.af_prompt.trim());
+    if (!ok.length) return rep(400, { error: "Aucune compétence validée." });
+    const client = claude();
+    if (!client) return rep(503, { error: "Clé ANTHROPIC_API_KEY absente dans Supabase." });
+    const ordre = [...ok.filter((c) => c.slug === "regles"), ...ok.filter((c) => c.slug !== "regles")];
+    const consigne = `Voici les compétences validées par les participants d'une formation de veille en santé publique (Maroc). Rédige un fichier SKILL.md unique qui les réunit, utilisable dans Claude, ChatGPT ou Gemini.
+Format exact, rien avant ni après :
+---
+name: assistant-phi
+description: (une phrase : quand utiliser ce skill, en citant les tâches couvertes)
+---
+
+# Assistant PHI
+
+(2 à 3 lignes : rôle général, choisir la compétence adaptée à la demande, demander laquelle si on hésite, toujours appliquer les règles communes)
+
+Puis une section « ## Compétence : {nom} » par compétence, dans l'ordre donné (règles communes d'abord), avec ses sous-titres ### Rôle, ### Tâche, ### Contexte, ### Contraintes, ### Itération.
+Garde le contenu et les règles des participants : ne rajoute aucune règle, corrige seulement la forme et les répétitions.
+
+${ordre.map((c) => `<competence nom="${c.nom}">\n${c.af_prompt}\n</competence>`).join("\n\n")}`;
+    try {
+      const md = await appeler(client, "Tu mets en forme des documents en Markdown, en français, sans rien inventer.", [{ role: "user", content: consigne }], "low");
+      if (!md) return rep(502, { error: "Réponse vide de Claude, réessayez." });
+      return rep(200, { md, n: ok.length });
+    } catch (e) {
+      if ((e as Error).message === "refus") return rep(502, { error: "Claude n'a pas pu générer le skill." });
+      return erreurClaude(e);
+    }
+  }
+  if (action === "mettre_au_propre") {
     const { data: c } = await db.from("competences").select("*").eq("slug", String(b.slug || "")).maybeSingle();
     if (!c) return rep(404, { error: "Compétence introuvable." });
     const photos: { path: string; type?: string }[] = Array.isArray(c.photos) ? c.photos : [];

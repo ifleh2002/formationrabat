@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier final · Formation PHI &amp; IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script>
+<style>
+  .af { font-size: 1.15rem; }
+  .af textarea { width: 100%; font-size: 1.05rem; }
+  .af-onglets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .af-onglets button { font-size: 1.05rem; padding: 10px 16px; border-radius: 8px; border: 2px solid #1d4e89; background: #fff; color: #1d4e89; cursor: pointer; font-weight: 600; }
+  .af-onglets button.actif { background: #1d4e89; color: #fff; }
+  .af-onglets button.ok::after { content: " ✓"; }
+  .af-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .af-grille { grid-template-columns: 1fr; } }
+  .af-sig { border: 1px solid #cfd8df; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: #fafbfc; }
+  .af-sig .t { white-space: pre-wrap; margin: 6px 0; }
+  .af-res { border: 2px solid #d6e6f3; background: #eef5fb; border-radius: 10px; padding: 12px 16px; min-height: 60px; }
+  .af h3 { margin: 8px 0; }
+</style></head><body>
+<main><div class="wrap af" style="max-width:1400px">
+  <h2>Atelier final : les compétences de l'Assistant PHI</h2>
+  <p class="sous">Une compétence par onglet. 1) Lire le prompt, 2) choisir un signal, 3) lancer Claude, 4) noter les erreurs et corriger le prompt, relancer, 5) valider. Les compétences validées apparaissent sur la page <a href="phi-skill.html">PHI Skill</a>.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, $$, esc, API, message } = App;
+  const { md, copier } = PhiAssistant;
+  if (!API.adminEmail()) { $('#zone').innerHTML = '<div class="msg info">Page réservée au formateur : connectez-vous dans l\'<a href="resultats.html">Espace formateur</a>.</div>'; return; }
+  let C = [], S = [], cur = localStorage.getItem('phi_af_onglet') || 'fiche-signal'; const brou = {};
+  const prompt0 = (c) => c.af_prompt || c.md || c.secours || '';
+  const champ = (c, k) => (brou[c.slug] && typeof brou[c.slug][k] === 'string') ? brou[c.slug][k] : (k === 'af_prompt' ? prompt0(c) : c[k] || '');
+
+  async function charger() {
+    try { [C, S] = await Promise.all([API.competences(), API.select('assistant_signaux', 'select=*&order=id')]); }
+    catch (e) { return message($('#zone'), 'err', e.message); }
+    if (!C.some(c => c.slug === cur)) cur = C[0].slug;
+    vue();
+  }
+  function signaux(slug) {
+    const rang = (s) => ({ final: 0, v2: 1, test: 2 }[s.etape] ?? 3);
+    const l = S.filter(s => s.competence === slug).sort((a, b) => rang(a) - rang(b));
+    return l.length ? l : S.filter(s => s.etape === 'final').slice(0, 2); // règles communes : un signal final quelconque
+  }
+  function vue() {
+    const c = C.find(x => x.slug === cur); const n = C.filter(x => x.af_valide).length;
+    const sig = signaux(c.slug);
+    $('#zone').innerHTML = `<div class="af-onglets">${C.map(x => `<button type="button" data-o="${esc(x.slug)}" class="${x.slug === cur ? 'actif' : ''} ${x.af_valide ? 'ok' : ''}">${esc(x.nom)}</button>`).join('')}</div>
+      <p class="sous" style="margin-top:0">${n}/6 compétences validées${n ? ' · <a href="phi-skill.html">voir PHI Skill</a>' : ''}</p>
+      <div class="af-grille">
+        <div><h3>1. Prompt de la compétence « ${esc(c.nom)} »</h3>
+          <textarea id="af-prompt" rows="16">${esc(champ(c, 'af_prompt'))}</textarea>
+          <div class="actions"><button type="button" class="btn petit sec" id="af-cp">Copier le prompt</button>
+            ${c.secours ? '<button type="button" class="btn petit sec" id="af-sec">Revenir à la version de départ</button>' : ''}</div></div>
+        <div><h3>2. Signaux</h3>
+          ${sig.map(s => `<div class="af-sig"><b>${esc(s.titre)}</b> <span class="tag">${esc(s.etape)}</span><div class="t">${esc(s.texte)}</div>
+            <div class="actions" style="margin:0"><button type="button" class="btn petit sec" data-scp="${s.id}">Copier</button><button type="button" class="btn petit" data-sus="${s.id}">Utiliser ce signal</button></div></div>`).join('') || '<p class="sous">Aucun signal préparé : collez-en un ci-dessous.</p>'}
+          <label for="af-signal"><b>Signal à tester</b></label>
+          <textarea id="af-signal" rows="6" placeholder="Collez ou choisissez un signal">${esc(champ(c, 'af_signal'))}</textarea></div>
+      </div>
+      <div class="actions" style="margin-top:12px"><button type="button" class="btn" id="af-go">3. Lancer avec Claude</button>
+        ${c.slug !== 'regles' ? '<span class="sous" style="margin:0;align-self:center">Les « Règles communes » sont ajoutées au prompt.</span>' : ''}</div>
+      <div id="m-af"></div>
+      <h3>Résultat</h3><div class="af-res" id="af-res">${c.af_resultat ? md(c.af_resultat) : '<span class="sous">Pas encore lancé.</span>'}</div>
+      <h3>4. Remarques et erreurs relevées</h3>
+      <textarea id="af-rem" rows="4" placeholder="Ce qui est faux, manquant ou inventé… puis corrigez le prompt ci-dessus et relancez.">${esc(champ(c, 'af_remarques'))}</textarea>
+      <div class="actions" style="margin-top:8px"><button type="button" class="btn sec" id="af-save">Enregistrer</button>
+        ${c.af_valide ? '<span class="tag in" style="align-self:center">Validée</span><button type="button" class="btn petit sec" id="af-inv">Retirer la validation</button>' : '<button type="button" class="btn" id="af-val">5. Valider cette compétence</button>'}</div>
+      <div id="m-af2"></div>`;
+    brancher(c);
+  }
+  function lire() { return { af_prompt: $('#af-prompt').value, af_signal: $('#af-signal').value, af_remarques: $('#af-rem').value }; }
+  async function sauver(c, extra) { const v = Object.assign(lire(), extra || {}); await API.saveCompetence(c.slug, v); Object.assign(c, v); delete brou[c.slug]; }
+  function brancher(c) {
+    $$('[data-o]').forEach(b => b.onclick = () => { brou[cur] = lire(); cur = b.dataset.o; localStorage.setItem('phi_af_onglet', cur); vue(); });
+    ['#af-prompt', '#af-signal', '#af-rem'].forEach(s => $(s).addEventListener('input', () => { brou[c.slug] = lire(); }));
+    $('#af-cp').onclick = (e) => copier($('#af-prompt').value, e.currentTarget);
+    if ($('#af-sec')) $('#af-sec').onclick = () => { $('#af-prompt').value = c.secours; brou[c.slug] = lire(); };
+    $$('[data-scp]').forEach(b => b.onclick = () => copier(S.find(s => String(s.id) === b.dataset.scp).texte, b));
+    $$('[data-sus]').forEach(b => b.onclick = () => { $('#af-signal').value = S.find(s => String(s.id) === b.dataset.sus).texte; brou[c.slug] = lire(); });
+    $('#af-go').onclick = async (e) => {
+      const b = e.currentTarget; const v = lire();
+      if (!v.af_prompt.trim() || !v.af_signal.trim()) return message($('#m-af'), 'err', 'Il faut un prompt et un signal.');
+      const rg = C.find(x => x.slug === 'regles'); const regles = c.slug === 'regles' ? '' : (brou.regles?.af_prompt ?? prompt0(rg));
+      b.disabled = true; message($('#m-af'), 'info', 'Claude travaille (20 à 40 secondes)…');
+      try { const r = await API.testerPrompt(v.af_prompt, v.af_signal, regles); await sauver(c, { af_resultat: r.sortie }); vue(); }
+      catch (x) { message($('#m-af'), 'err', x.message); b.disabled = false; }
+    };
+    $('#af-save').onclick = async () => { try { await sauver(c); message($('#m-af2'), 'ok', 'Enregistré.'); } catch (x) { message($('#m-af2'), 'err', x.message); } };
+    if ($('#af-val')) $('#af-val').onclick = async () => { try { await sauver(c, { af_valide: true }); vue(); } catch (x) { message($('#m-af2'), 'err', x.message); } };
+    if ($('#af-inv')) $('#af-inv').onclick = async () => { try { await sauver(c, { af_valide: false }); vue(); } catch (x) { message($('#m-af2'), 'err', x.message); } };
+  }
+  charger();
+});
+</script>
+</body></html>

@@ -221,6 +221,8 @@
     saveQuota(groupe_id, jour, champs) {
       return this._req('/rest/v1/assistant_quota?on_conflict=groupe_id,jour', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(Object.assign({ groupe_id, jour }, champs)) });
     },
+    testerPrompt(prompt, signal, regles) { return this._req('/functions/v1/assistant', { method: 'POST', body: JSON.stringify({ action: 'tester', prompt, signal, regles }) }); },
+    genererSkill() { return this._req('/functions/v1/assistant', { method: 'POST', body: JSON.stringify({ action: 'generer_skill' }) }); },
     deleteEchange(id) { return this._req(`/rest/v1/assistant_echanges?id=eq.${id}`, { method: 'DELETE' }); },
     interpreterAtelier(atelier_id) { return this._req('/functions/v1/retour-groupe', { method: 'POST', body: JSON.stringify({ atelier_id, tous: true }) }); },
     async retourCommun(atelier_id, groupes, retour, publie) {
@@ -244,7 +246,7 @@
     ['quiz.html', 'Quiz'], ['ateliers.html', 'Ateliers'], ['documents.html', 'Documents'], ['assistant.html', 'Assistant PHI'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
   ];
   // Le formateur ne passe ni diagnostic ni quiz : son menu ne garde que les pages communes et son espace.
-  const PAGES_FORMATEUR = [['index.html', 'Accueil'], ['resultats.html', 'Espace formateur'], ['documents.html', 'Documents'], ['visio.html', 'Visio']];
+  const PAGES_FORMATEUR = [['index.html', 'Accueil'], ['resultats.html', 'Espace formateur'], ['atelier-final.html', 'Atelier final'], ['phi-skill.html', 'PHI Skill'], ['documents.html', 'Documents'], ['visio.html', 'Visio']];
   const PAGES_PARTICIPANT = ['fiche.html', 'diagnostic.html', 'quiz.html', 'ateliers.html', 'assistant.html', 'messages.html'];
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');
