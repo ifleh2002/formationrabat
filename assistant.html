@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assistant PHI · Formation PHI &amp; IA</title>
+<meta name="description" content="Assistant PHI : le rapporteur applique les compétences écrites par les groupes à un signal, avec Claude.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script></head><body>
+<main><div class="wrap" style="max-width:860px">
+  <h2>Assistant PHI</h2>
+  <p class="sous">Les compétences écrites par les six groupes, appliquées par Claude. Le rapporteur du jour choisit une compétence, colle le signal (ou le photographie), puis lit la réponse avec son groupe.</p>
+  <div id="telech"></div>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, $$, esc, API, Moi, message, demanderCode } = App;
+  const { md, enBase64, reduire, zip, telecharger, copier } = PhiAssistant;
+  const heure = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  let E = null; let pieces = []; // pièces jointes du message en cours : [{ donnees, type, nom }]
+  let suite = {}; // texte de relance en cours, par échange
+
+  const nomComp = (slug) => (E.competences.find(c => c.slug === slug) || {}).nom || slug;
+  function bulles(e) {
+    return (e.messages || []).map(m => m.role === 'assistant'
+      ? `<div class="as-bulle as-ia"><div class="as-qui">Assistant PHI · ${esc(heure(m.at))}</div>${md(m.texte)}</div>`
+      : `<div class="as-bulle as-moi"><div class="as-qui">Rapporteur · ${esc(heure(m.at))}${m.fichiers ? ` · ${m.fichiers} pièce(s) jointe(s)` : ''}</div><div class="as-texte">${esc(m.texte || '(pièce jointe seulement)')}</div></div>`).join('');
+  }
+  function carteEchange(e) {
+    const der = [...(e.messages || [])].reverse().find(m => m.role === 'assistant');
+    const actions = `<div class="actions" style="margin-top:6px">
+        ${der ? `<button type="button" class="btn petit sec" data-copier="${e.id}">Copier</button>` : ''}
+        ${E.rapporteur ? (e.envoye ? '<span class="tag in">Envoyé au formateur</span>' : `<button type="button" class="btn petit" data-envoyer="${e.id}">Envoyer au formateur</button>`) : (e.envoye ? '<span class="tag in">Envoyé au formateur</span>' : '')}
+      </div>`;
+    const relance = E.rapporteur ? `<form class="as-suite" data-suite="${e.id}"><textarea rows="2" maxlength="4000" placeholder="Demander une modification ou poser une question sur cette réponse…">${esc(suite[e.id] || '')}</textarea>
+        <div class="actions"><button class="btn petit">Envoyer la question</button></div><div class="m-suite"></div></form>` : '';
+    return `<section class="carte as-echange"><div class="as-tete"><span class="tag">${esc(nomComp(e.competence))}</span> <span class="sous" style="margin:0">${esc(heure(e.created_at))}</span></div>
+      ${bulles(e)}${actions}${relance}</section>`;
+  }
+  function composer() {
+    if (!E.competences.length) return '<div class="msg info">Le formateur n\'a pas encore publié de compétence. Elles apparaîtront ici dès qu\'il les aura publiées.</div>';
+    const sig = E.signaux || [];
+    return `<section class="carte as-composer"><h3 style="margin-top:0">Nouvelle demande</h3>
+      <form id="f-as">
+        <div class="champ"><label for="as-comp">1. Compétence</label><select id="as-comp">${E.competences.map(c => `<option value="${esc(c.slug)}">${esc(c.nom)}${c.version > 1 ? ' (v' + c.version + ')' : ''}</option>`).join('')}</select>
+          ${E.regles ? '<p class="sous" style="margin:4px 0 0;font-size:var(--text-sm)">Les « Règles communes » sont ajoutées automatiquement.</p>' : ''}</div>
+        <div class="champ"><label for="as-texte">2. Signal</label>
+          ${sig.length ? `<div class="actions" style="margin:0 0 6px"><select id="as-sig" aria-label="Signal préparé"><option value="">Choisir un signal préparé…</option>${sig.map(s => `<option value="${s.id}">${esc(s.titre)}${s.etape ? ' · ' + esc(s.etape) : ''}</option>`).join('')}</select>
+            <button type="button" class="btn petit sec" id="as-prendre">Prendre le signal préparé</button></div>` : ''}
+          <textarea id="as-texte" rows="6" maxlength="20000" placeholder="Collez ici le signal (article, message, tableau…)"></textarea>
+          <div class="actions"><label class="btn petit sec">Photographier<input type="file" accept="image/*" capture="environment" data-piece hidden></label>
+            <label class="btn petit sec">Joindre un fichier (photo, PDF)<input type="file" accept="image/*,application/pdf" multiple data-piece hidden></label>
+            <span id="as-pieces" class="sous" style="margin:0;align-self:center"></span></div></div>
+        <div class="m-as"></div>
+        <div class="actions"><button class="btn" id="as-go" ${E.restant > 0 ? '' : 'disabled'}>Envoyer à l'Assistant</button>
+          <span class="sous" style="margin:0;align-self:center">Demandes restantes aujourd'hui : <b>${E.restant}</b> sur ${E.limite}</span></div>
+      </form></section>`;
+  }
+  function majPieces() {
+    $('#as-pieces').innerHTML = pieces.map((p, i) => `<span class="ag-fic">${esc(p.type === 'application/pdf' ? 'PDF' : 'Photo')} ${i + 1}<button type="button" class="lien danger" data-pdel="${i}" aria-label="Retirer la pièce ${i + 1}">retirer</button></span>`).join(' ');
+    $$('[data-pdel]').forEach(b => b.onclick = () => { pieces.splice(Number(b.dataset.pdel), 1); majPieces(); });
+  }
+
+  function telechargement() {
+    $('#telech').innerHTML = E && E.md_ouvert ? `<section class="carte" style="margin-bottom:var(--space-lg)"><h3 style="margin-top:0">Votre Assistant PHI à emporter</h3>
+      <p class="sous" style="margin-top:0">Toutes les compétences des groupes dans un seul fichier, à utiliser dans Claude, ChatGPT ou Gemini.</p>
+      <div class="actions"><button type="button" class="btn" id="dl-md">Télécharger Assistant-PHI.md</button><button type="button" class="btn sec" id="dl-zip">Télécharger pour Claude (.zip)</button></div><div class="m-dl"></div>
+      <p class="sous" style="margin:6px 0 0;font-size:var(--text-sm)">Le .md se joint à une conversation. Le .zip s'installe dans Claude : Paramètres, puis Capacités, puis Compétences.</p></section>` : '';
+    const dl = async (enZip) => {
+      try { const r = await API.assistant(Moi.code, 'telecharger');
+        if (enZip) telecharger('assistant-phi.zip', zip([{ nom: 'assistant-phi/SKILL.md', data: r.md }]));
+        else telecharger(r.nom || 'Assistant-PHI.md', r.md); }
+      catch (e) { message($('.m-dl'), 'err', e.message); }
+    };
+    if ($('#dl-md')) { $('#dl-md').onclick = () => dl(false); $('#dl-zip').onclick = () => dl(true); }
+  }
+
+  async function afficher() {
+    try { E = await API.assistant(Moi.code, 'etat'); }
+    catch (e) { return message($('#zone'), 'err', e.message); }
+    telechargement();
+    const ent = E.rapporteur
+      ? `<div class="msg ok">Vous êtes <b>rapporteur</b> de ${esc(E.groupe)} aujourd'hui : vous écrivez à l'Assistant au nom du groupe. Les membres de votre groupe voient les réponses.</div>`
+      : `<div class="msg info">${esc(E.groupe)} : seul le rapporteur du jour écrit à l'Assistant. Vous voyez ici les échanges de votre groupe (la page s'actualise toute seule).</div>`;
+    const ech = E.echanges.length ? E.echanges.map(carteEchange).join('') : '<div class="vide">Aucun échange pour le moment.</div>';
+    $('#zone').innerHTML = ent + (E.rapporteur ? composer() : '') + '<h3>Échanges de votre groupe</h3>' + ech;
+    brancher();
+  }
+
+  async function demander(corps, m, bouton) {
+    bouton.disabled = true; message(m, 'info', 'L\'Assistant travaille (environ 20 à 40 secondes)…');
+    try { await API.assistant(Moi.code, 'demander', corps); return true; }
+    catch (e) { message(m, 'err', e.message); bouton.disabled = false; return false; }
+  }
+
+  function brancher() {
+    $$('[data-copier]').forEach(b => b.onclick = () => {
+      const e = E.echanges.find(x => x.id === b.dataset.copier); const der = [...e.messages].reverse().find(m => m.role === 'assistant');
+      copier(der ? der.texte : '', b);
+    });
+    $$('[data-envoyer]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await API.assistant(Moi.code, 'envoyer', { echange_id: b.dataset.envoyer }); b.outerHTML = '<span class="tag in">Envoyé au formateur</span>'; const e = E.echanges.find(x => x.id === b.dataset.envoyer); if (e) e.envoye = true; }
+      catch (x) { b.disabled = false; alert(x.message); }
+    });
+    $$('form.as-suite').forEach(f => {
+      const id = f.dataset.suite; const t = $('textarea', f);
+      t.addEventListener('input', () => { suite[id] = t.value; });
+      f.onsubmit = async (ev) => { ev.preventDefault(); if (!t.value.trim()) return message($('.m-suite', f), 'err', 'Écrivez votre question.');
+        if (await demander({ echange_id: id, texte: t.value }, $('.m-suite', f), $('button', f))) { delete suite[id]; afficher(); } };
+    });
+    const f = $('#f-as'); if (!f) return;
+    $$('[data-piece]', f).forEach(inp => inp.onchange = async () => {
+      const fichiers = [...inp.files]; inp.value = '';
+      for (const fi of fichiers) {
+        if (pieces.length >= 4) { message($('.m-as'), 'err', '4 pièces au plus par demande.'); break; }
+        try { const b = await reduire(fi); pieces.push({ donnees: await enBase64(b), type: b.type === 'application/pdf' ? 'application/pdf' : 'image/jpeg', nom: fi.name }); }
+        catch (e) { message($('.m-as'), 'err', e.message); }
+      }
+      majPieces();
+    });
+    if ($('#as-prendre')) $('#as-prendre').onclick = () => {
+      const s = (E.signaux || []).find(x => String(x.id) === $('#as-sig').value);
+      if (!s) return message($('.m-as'), 'err', 'Choisissez d\'abord un signal dans la liste.');
+      $('#as-texte').value = s.texte;
+      if (s.competence && E.competences.some(c => c.slug === s.competence)) $('#as-comp').value = s.competence;
+      message($('.m-as'), 'ok', 'Signal collé' + (s.competence ? ' et compétence choisie' : '') + ' : vérifiez, puis envoyez.');
+    };
+    majPieces();
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const texte = $('#as-texte').value;
+      if (!texte.trim() && !pieces.length) return message($('.m-as'), 'err', 'Collez un signal, ou joignez une photo ou un fichier.');
+      if (await demander({ competence: $('#as-comp').value, texte, fichiers: pieces.map(({ donnees, type }) => ({ donnees, type })) }, $('.m-as'), $('#as-go'))) { pieces = []; afficher(); }
+    };
+  }
+
+  demanderCode($('#zone'), () => {
+    afficher();
+    // Les membres voient les réponses arriver ; le rapporteur n'est pas rechargé pendant qu'il écrit.
+    setInterval(() => {
+      if (document.visibilityState !== 'visible' || !E) return;
+      const occupe = E.rapporteur && ($('#as-texte')?.value || pieces.length || $$('form.as-suite textarea').some(t => t.value) || document.activeElement?.closest('form'));
+      if (!occupe) afficher();
+    }, 30000);
+  });
+});
+</script>
+</body></html>

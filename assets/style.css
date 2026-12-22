@@ -418,3 +418,30 @@ button.lien.danger { color: var(--color-error); font-size: var(--text-sm); }
 .extrait-ia { border: 2px solid var(--color-sky); border-radius: var(--radius-ctl); padding: var(--space-xs) var(--space-sm); margin: var(--space-xs) 0; background: var(--color-sky-soft); }
 .extrait-ia .texte-groupe { background: var(--color-paper); margin: 0; }
 .consigne-g { background: none; padding: 0 0 0 2px; }
+
+/* Assistant PHI */
+.as-composer select, .as-composer textarea { width: 100%; }
+.as-echange { margin-bottom: var(--space-lg); }
+.as-tete { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.as-bulle { border-radius: 10px; padding: 8px 12px; margin: 6px 0; }
+.as-bulle p { margin: 4px 0; }
+.as-moi { background: #f1f3f5; margin-left: 12%; }
+.as-ia { background: #eef5fb; border: 1px solid #d6e6f3; margin-right: 4%; }
+.as-qui { font-size: var(--text-sm); color: #5b6670; margin-bottom: 2px; }
+.as-texte { white-space: pre-wrap; }
+.as-suite { margin-top: 8px; }
+.as-suite textarea { width: 100%; }
+.tab-md { overflow-x: auto; margin: 6px 0; }
+.tab-md table { border-collapse: collapse; font-size: var(--text-sm); }
+.tab-md th, .tab-md td { border: 1px solid #cfd8df; padding: 4px 8px; text-align: left; vertical-align: top; }
+.tab-md th { background: #e8eef3; }
+ul.md-liste { margin: 4px 0 4px 1.2em; padding: 0; }
+ul.md-liste li.num { list-style: none; margin-left: -1.2em; }
+details.comp { margin-bottom: var(--space-md, 12px); }
+details.comp > summary { cursor: pointer; }
+.comp-corps { margin-top: 10px; }
+textarea.mono { font-family: 'IBM Plex Mono', monospace; font-size: 13px; width: 100%; }
+.ech-ligne { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef1f3; }
+.projection { position: fixed; inset: 0; background: #fff; z-index: 9999; overflow: auto; padding: 24px 5vw; font-size: 1.35rem; }
+.proj-barre { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 1.2rem; }
+.projection .tab-md table { font-size: 1.1rem; }

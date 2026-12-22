@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <script src="assets/content.js"></script><script src="assets/config.js"></script>
 
-<script src="assets/app.js"></script><script src="assets/repartition.js"></script></head><body>
+<script src="assets/app.js"></script><script src="assets/repartition.js"></script><script src="assets/assistant-commun.js"></script><script src="assets/competences.js"></script></head><body>
 <main><div class="wrap">
   <div id="login" class="cache" style="max-width:460px;margin:20px auto">
     <h2>Espace formateur</h2>
@@ -31,7 +31,7 @@
     </div>
     <div class="onglets" id="tabs">
       <button data-t="bord" class="actif">Tableau de bord</button><button data-t="class">Classement</button><button data-t="quest">Quiz et diagnostic</button><button data-t="fiche">Fiche participant</button>
-      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="ateliers">Ateliers</button><button data-t="evals">Évaluations</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
+      <button data-t="part">Participants</button><button data-t="grp">Groupes</button><button data-t="ateliers">Ateliers</button><button data-t="comp">Compétences</button><button data-t="evals">Évaluations</button><button data-t="msg">Messages</button><button data-t="pilot">Pilotage</button><button data-t="docs">Documents</button>
     </div>
     <section data-p="bord"></section>
     <section data-p="class" class="cache"></section>
@@ -40,6 +40,7 @@
     <section data-p="part" class="cache"></section>
     <section data-p="grp" class="cache"></section>
     <section data-p="ateliers" class="cache"></section>
+    <section data-p="comp" class="cache"></section>
     <section data-p="evals" class="cache"></section>
     <section data-p="msg" class="cache"></section>
     <section data-p="pilot" class="cache"></section>
@@ -995,7 +996,7 @@ ${blocs || '(aucune réponse)'}`;
     try { D = await API.adminData(); }
     catch (e) { API.logout(); montrerLogin(); return message($('#m-login'), 'err', e.message); }
     $('#login').classList.add('cache'); $('#app').classList.remove('cache');
-    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); ateliersVue(); evaluationsVue(); messagerie(); pilotage(); documents();
+    D.groupes = D.groupes || []; R = calculer(D); bord(); classement(); questions(); fiche(); participants(); groupes(); ateliersVue(); if (window.Competences) Competences.rendre(D); evaluationsVue(); messagerie(); pilotage(); documents();
     $('#maj').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   }
   if (API.adminEmail()) charger(); else montrerLogin();
