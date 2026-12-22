@@ -20,7 +20,7 @@ window.CONTENU = {
     "date": "2026-12-22",
     "titre": "Prompts appliqués à la PHI",
     "contenu": "Prompts propres à la PHI : fiche signal, extraction d'informations, classement, traduction ; vérification des sorties et cas concrets de données sensibles ; bibliothèque commune de prompts du groupe.",
-    "plan": [["9h00–9h15", "Retour sur le jour 1 et résultats du quiz"], ["9h15–11h00", "Fiche signal assistée par l'IA : du texte brut à la fiche structurée ; exercice en groupe"], ["11h30–12h45", "Extraction d'informations en tableau (maladie, lieu, date, cas, décès, source) ; prompts avec exemples (few-shot)"], ["12h45–14h00", "Classement et priorisation des signaux ; traduction de sources en langue étrangère"], ["15h00–15h45", "Vérifier les sorties de l'IA : recoupement, sources primaires, données sensibles à ne jamais saisir"], ["15h45–16h15", "Bibliothèque commune de prompts : mise en commun des meilleurs prompts de chaque groupe"], ["16h15–16h30", "Quiz du jour 2"]]
+    "plan": [["9h00–9h50", "Rappel du jour 1, quiz et avis sur le jour 1"], ["9h50–10h20", "Démonstration : d'une méthode à une compétence, présentation de l'Assistant PHI"], ["10h20–11h00", "Atelier : écrire une compétence en groupe (fiche « Notre compétence », R-T-C-C-I)"], ["11h30–13h30", "Premiers essais de l'Assistant PHI avec les compétences des groupes"], ["13h30–14h00", "Atelier : l'Assistant PHI répond, chacun vérifie"], ["15h00–15h45", "Cas d'Oued Lmal"], ["15h45–16h15", "Assemblage de l'Assistant PHI"], ["16h15–16h30", "Quiz et bilan du jour 2"]]
    },
    {
     "jour": 3,
