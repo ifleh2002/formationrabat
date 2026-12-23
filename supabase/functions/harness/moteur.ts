@@ -229,7 +229,7 @@ export async function faireUnPas(id: string, db: Depot, claude: Appel): Promise<
       await db.majAgent(a.id, { domaines: domainesDe(a.acces, ref), etat: "pret", pas: 0, pret_apres: new Date().toISOString() }, a.pas); return mid;
     }
     if (e?.credit) { // toute la mission s'arrête, « Reprendre » la continue au même endroit
-      await db.majAgent(a.id, { etat: "arrete", activite: "Crédit épuisé" }, a.pas);
+      await db.majAgent(a.id, { etat: "arrete", pas: a.pas - 1, activite: "Crédit épuisé" }, a.pas);
       await db.majMission(mid, { etat: "echec", erreur: msg, fini_at: new Date().toISOString() });
       await db.journal(mid, a.id, "erreur", msg); return mid;
     }
