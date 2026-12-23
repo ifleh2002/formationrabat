@@ -173,6 +173,13 @@ document.addEventListener('DOMContentLoaded', () => {
     bouton.disabled = false; bouton.textContent = t0;
   }
 
+  function etiquette(e) {
+    const t = (txt, ok) => `<span class="tag ${ok ? 'in' : ''}" style="align-self:center;${ok ? '' : 'background:#fdecea;color:#8a1f11'}">${txt}</span>`;
+    if (!(e.publie || '').trim() || !e.valide_at) return t('Validée, mais rien n\'est visible chez les inscrits : lancez Claude, puis retirez et remettez la validation.', false);
+    if ((e.resultat || '') !== e.publie) return t('Visible chez les inscrits, mais c\'est l\'ancien résultat : retirez puis remettez la validation pour publier le nouveau.', false);
+    return t('Validée · visible par les inscrits (page « Enquête J3 »)', true);
+  }
+
   function vue() {
     const e = E.find(x => x.etape === cur), i = E.indexOf(e), prec = E[i - 1], n = E.filter(x => x.valide).length;
     const web = e.etape === 'chercher', ana = e.etape === 'analyser';
@@ -211,13 +218,22 @@ document.addEventListener('DOMContentLoaded', () => {
       <h3>Remarques et erreurs relevées par la salle</h3>
       <textarea id="j-rem" rows="4" placeholder="Ce qui est faux, manquant ou inventé… puis corrigez le prompt ou les données et relancez.">${esc(val(e, 'remarques'))}</textarea>
       <div class="actions" style="margin-top:8px"><button type="button" class="btn sec" id="j-save">Enregistrer</button>
-        ${e.valide ? (e.valide_at ? '<span class="tag in" style="align-self:center">Validée · visible par les inscrits (page « Enquête J3 »)</span>' : '<span class="tag" style="align-self:center">Validée avant la mise en ligne : pas visible des inscrits. Retirez puis validez à nouveau pour publier.</span>') + '<button type="button" class="btn petit sec" id="j-inv">Retirer la validation</button>' : '<button type="button" class="btn" id="j-val">Valider cette étape</button>'}
+        ${e.valide ? etiquette(e) + '<button type="button" class="btn petit sec" id="j-inv">Retirer la validation</button>' : '<button type="button" class="btn" id="j-val">Valider cette étape</button>'}
         ${E[i + 1] ? `<button type="button" class="btn petit sec" id="j-suiv">Étape suivante : ${esc(E[i + 1].titre)} →</button>` : ''}</div>
       <div id="m-j2"></div>`;
     brancher(e, prec);
   }
   function lire() { const o = { entree: $('#j-ent').value, prompt: $('#j-pr').value, remarques: $('#j-rem').value }; if ($('#j-req')) o.requete = $('#j-req').value; if ($('#j-dic')) o.dictee = $('#j-dic').value; return o; }
-  async function sauver(e, extra) { const v = Object.assign(lire(), extra || {}, { updated_at: new Date().toISOString() }); await API.saveAtelierJ3(e.etape, v); Object.assign(e, v); delete brou[e.etape]; }
+  async function sauver(e, extra, lu) {
+    const base = lu || (cur === e.etape ? lire() : (brou[e.etape] || {}));
+    const v = Object.assign({}, base, extra || {}, { updated_at: new Date().toISOString() }); await API.saveAtelierJ3(e.etape, v); Object.assign(e, v);
+    if (cur === e.etape) delete brou[e.etape]; else if (brou[e.etape]) Object.assign(brou[e.etape], extra || {});
+  }
+  // Après une réponse de Claude : on ne redessine que si l'onglet lancé est encore affiché.
+  function apres(e, ok, texte) {
+    if (cur === e.etape) { vue(); if (texte) message($('#m-j'), ok ? 'ok' : 'err', texte); }
+    else message($('#m-j'), ok ? 'ok' : 'err', `« ${e.titre} » : ${texte || 'résultat enregistré.'}`);
+  }
   function aller(et) { if (E.some(x => x.etape === cur)) brou[cur] = lire(); cur = et; localStorage.setItem('phi_j3_onglet', cur); vue(); window.scrollTo(0, 0); }
   function brancher(e, prec) {
     $$('[data-o]').forEach(b => b.onclick = () => aller(b.dataset.o));
@@ -241,8 +257,8 @@ document.addEventListener('DOMContentLoaded', () => {
       bouton.disabled = true; message($('#m-j'), 'info', web ? 'Claude cherche sur le web (30 à 90 secondes)…' : 'Claude travaille (20 à 40 secondes)…');
       const mod = ((e.contenu || {}).textes || []).find(t => t.modifiable);
       const donnees = v.dictee && mod ? `${v.entree}\n\n${mod.titre} :\n${v.dictee}` : v.entree;
-      try { const r = await API.lancerJ3(prompt, donnees, web); await sauver(e, { resultat: r.sortie, sources: r.sources || [] }); vue(); }
-      catch (x) { message($('#m-j'), 'err', x.message); bouton.disabled = false; }
+      try { const r = await API.lancerJ3(prompt, donnees, web); await sauver(e, { resultat: r.sortie, sources: r.sources || [] }, v); apres(e, true, ''); }
+      catch (x) { if (cur === e.etape) { message($('#m-j'), 'err', x.message); bouton.disabled = false; } else apres(e, false, x.message); }
     };
     if ($('#j-go')) $('#j-go').onclick = (ev) => lancer(ev.currentTarget, false);
     const c = e.contenu || {};
@@ -260,13 +276,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const mod = (c.textes || []).find(t => t.modifiable);
       const donnees = `${v.dictee && mod ? `${v.entree}\n\n${mod.titre} :\n${v.dictee}` : v.entree}\n\n<reponse_precedente>\n${e.resultat}\n</reponse_precedente>`;
       const prompt = `${v.prompt}\n\nTu as déjà répondu (voir <reponse_precedente>). Nouvelle demande : ${c.relance}`;
-      try { const r = await API.lancerJ3(prompt, donnees, false); await sauver(e, { resultat: r.sortie }); vue(); }
-      catch (x) { message($('#m-j'), 'err', x.message); b.disabled = false; }
+      try { const r = await API.lancerJ3(prompt, donnees, false); await sauver(e, { resultat: r.sortie }, v); apres(e, true, ''); }
+      catch (x) { if (cur === e.etape) { message($('#m-j'), 'err', x.message); b.disabled = false; } else apres(e, false, x.message); }
     };
     if ($('#j-web')) $('#j-web').onclick = (ev) => lancer(ev.currentTarget, true);
     $('#j-save').onclick = async () => { try { await sauver(e); message($('#m-j2'), 'ok', 'Enregistré.'); } catch (x) { message($('#m-j2'), 'err', x.message); } };
-    if ($('#j-val')) $('#j-val').onclick = async () => { try { await sauver(e, { valide: true }); e.valide_at = new Date().toISOString(); vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
-    if ($('#j-inv')) $('#j-inv').onclick = async () => { try { await sauver(e, { valide: false }); e.valide_at = null; vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-val')) $('#j-val').onclick = async () => {
+      if (!(e.resultat || '').trim()) return message($('#m-j2'), 'err', 'Lancez d\'abord Claude : il n\'y a pas encore de résultat à montrer aux inscrits.');
+      try { await sauver(e, { valide: true }); e.valide_at = new Date().toISOString(); e.publie = e.resultat; vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-inv')) $('#j-inv').onclick = async () => { try { await sauver(e, { valide: false }); e.valide_at = null; e.publie = ''; vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
     if ($('#j-suiv')) $('#j-suiv').onclick = async () => { try { await sauver(e); } catch {} aller(E[E.indexOf(e) + 1].etape); };
   }
   charger();
