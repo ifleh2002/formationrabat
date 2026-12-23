@@ -2,7 +2,7 @@
 // Un « pas » = un appel à Claude pour un agent. Le manager décide de tout ; le code ne fixe que les limites et les contrôles.
 // deno-lint-ignore-file no-explicit-any
 
-export const LIMITES = { agents: 14, profondeur: 2, pasManager: 24, pasAgent: 10, recherches: 5, lectures: 5, refusNote: 3, motsNote: 750 };
+export const LIMITES = { agents: 14, profondeur: 2, pasManager: 20, pasAgent: 8, recherches: 3, lectures: 3, recherchesAgent: 7, refusNote: 3, motsNote: 750 };
 
 export const ACCES: Record<string, { nom: string; quoi: string; domaines?: string[] }> = {
   officiel: { nom: "Sources officielles", quoi: "ministère de la Santé, OMS, ECDC, CDC, Africa CDC, OMSA, FAO",
@@ -40,7 +40,7 @@ export const domainesDe = (acces: string[], refuses: string[] = []) =>
   acces.includes("ouvert") ? [] : [...new Set(acces.flatMap((a) => ACCES[a]?.domaines || []))].filter((d) => !refuses.includes(d));
 
 // ---------- Outils
-export function outils(m: any, a: any): any[] {
+export function outils(m: any, a: any, sansWeb = false): any[] {
   const promptsDispo = m.prompts.filter((p: any) => !p.toujours).map((p: any) => p.slug);
   const web = a.acces.filter((x: string) => ACCES[x]);
   const o: any[] = [];
@@ -64,8 +64,8 @@ export function outils(m: any, a: any): any[] {
   if (web.length) {
     const d = a.domaines ?? domainesDe(web, m.domaines_refuses);
     const f = d.length ? { allowed_domains: d } : {};
-    o.push({ type: "web_search_20260318", name: "web_search", max_uses: LIMITES.recherches, allowed_callers: ["direct"], ...f });
-    o.push({ type: "web_fetch_20260318", name: "web_fetch", max_uses: LIMITES.lectures, max_content_tokens: 6000, allowed_callers: ["direct"], ...f });
+    if (!sansWeb) o.push({ type: "web_search_20260318", name: "web_search", max_uses: LIMITES.recherches, allowed_callers: ["direct"], ...f });
+    if (!sansWeb) o.push({ type: "web_fetch_20260318", name: "web_fetch", max_uses: LIMITES.lectures, max_content_tokens: 4000, allowed_callers: ["direct"], ...f });
     o.push({ name: "enregistrer_signal", description: "Enregistre dans la base commune une information trouvée sur le web. Une information = un appel. La base refuse les doublons et les liens que personne n'a vus.",
       input_schema: schema({
         titre: S("Événement en une ligne."), lieu: S("Lieu, ou « non précisé »."), date_info: S("Date de publication JJ/MM/AAAA, ou « non précisé »."),
@@ -104,7 +104,7 @@ Comment diriger :
 - Écris chaque agent avec la méthode R-T-C-C-I : rôle, tâche, contexte, contraintes ; l'itération, c'est toi qui la fais avec relancer_agent. Donne à chacun les prompts utiles et seulement les accès nécessaires.
 - Fais travailler en même temps ce qui peut l'être, par exemple un veilleur par famille de sources et par langue (français, arabe). Attends les rapports avant les étapes qui en dépendent.
 - Une veille complète passe par la collecte, le tri et la priorité, l'analyse du risque, la rédaction et une vérification faite par un agent différent du rédacteur. À toi de décider du nombre d'agents.
-- Limites : ${LIMITES.agents} agents en tout, sous-agents compris. La salle regarde en direct : vise 6 à 9 agents et des rapports courts.
+- Limites : ${LIMITES.agents} agents en tout, sous-agents compris. La salle regarde en direct : vise 6 à 8 agents et des rapports courts. Chaque recherche coûte : ne relance un veilleur qu'une fois, et seulement si le manque change la décision du chef. Un manque se dit aussi dans « Ce que nous ne savons pas ».
 - S'il n'y a pas de signal sérieux, la note le dit. C'est un résultat utile ; ne gonfle rien.
 
 La note livrée : six titres, dans cet ordre : L'essentiel et la recommandation ; Les faits ; L'analyse ; Ce que nous ne savons pas ; Le risque ; Les actions proposées. ${LIMITES.motsNote} mots au plus. Chaque fait porte le lien de sa source en Markdown, [Source, date](lien). Le risque donne probabilité, impact et confiance (faible, moyen ou élevé) avec une raison. Dernière ligne : « À vérifier par un humain : … ». Avant de livrer, fais comparer la note à la base des signaux par l'agent vérificateur et corrige ce qu'il trouve.
@@ -123,7 +123,7 @@ ${COMMUN(m)}
 <role>${a.role}</role>
 <contraintes>${a.contraintes}</contraintes>
 
-${a.prompts.length ? `Prompts de la formation à appliquer :\n${m.prompts.filter((p: any) => a.prompts.includes(p.slug)).map(bloc).join("\n\n")}\n\n` : ""}${a.acces.length ? `Accès web : ${a.acces.map((x: string) => `${ACCES[x].nom} (${ACCES[x].quoi})`).join(" ; ")}. Au plus ${LIMITES.recherches} recherches et ${LIMITES.lectures} pages lues : choisis bien tes mots, en français et en arabe si c'est utile. Ouvre la page avant d'enregistrer un chiffre. Enregistre chaque information utile dans la base commune.\n\n` : ""}${a.peut_deleguer ? "Tu peux créer des sous-agents si cela fait vraiment gagner du temps. Tu restes responsable de leur travail.\n\n" : ""}Personne ne peut te répondre pendant ton travail : décide toi-même et signale tes doutes. Termine par ton rapport au manager : le résultat demandé, puis ce qui manque ou reste incertain, en 400 mots au plus, sauf si le résultat demandé est un texte complet.`;
+${a.prompts.length ? `Prompts de la formation à appliquer :\n${m.prompts.filter((p: any) => a.prompts.includes(p.slug)).map(bloc).join("\n\n")}\n\n` : ""}${a.acces.length ? `Accès web : ${a.acces.map((x: string) => `${ACCES[x].nom} (${ACCES[x].quoi})`).join(" ; ")}. Vise ${LIMITES.recherches} recherches et ${LIMITES.lectures} pages lues en tout, ${LIMITES.recherchesAgent} recherches au grand maximum : choisis bien tes mots, en français et en arabe si c'est utile. Ouvre la page avant d'enregistrer un chiffre. Enregistre chaque information utile dans la base commune.\n\n` : ""}${a.peut_deleguer ? "Tu peux créer des sous-agents si cela fait vraiment gagner du temps. Tu restes responsable de leur travail.\n\n" : ""}Personne ne peut te répondre pendant ton travail : décide toi-même et signale tes doutes. Termine par ton rapport au manager : le résultat demandé, puis ce qui manque ou reste incertain, en 400 mots au plus, sauf si le résultat demandé est un texte complet.`;
 }
 const debut = (m: any, a: any) => a.profondeur === 0
   ? `Mission de veille\n- Sujet : ${m.sujet}\n- Zone : ${m.zone}\n- Période : ${m.periode}${m.demande ? `\n- Demande du chef : ${m.demande}` : ""}${m.dossier ? `\n\n<dossier_fourni>\n${m.dossier}\n</dossier_fourni>` : ""}`
@@ -169,8 +169,13 @@ export async function faireUnPas(id: string, db: Depot, claude: Appel): Promise<
       if (dernier) content[content.length - 1].content += manager ? "\n\n[Harness] Dernière étape : appelle livrer_note maintenant avec ce que tu as." : "\n\n[Harness] Dernière étape : rends ton rapport maintenant, sans nouvel outil.";
       messages.push({ role: "user", content });
     }
+    // Le web est retiré à un agent qui a épuisé ses recherches : c'est lui qui fait le coût d'une mission.
+    const blocs = messages.flatMap((x: any) => Array.isArray(x.content) ? x.content : []);
+    const rendus = new Set(blocs.map((b: any) => b.tool_use_id)); // une recherche encore en attente a besoin de son outil
+    const sansWeb = blocs.filter((b: any) => b.type === "server_tool_use" && b.name === "web_search").length >= LIMITES.recherchesAgent
+      && blocs.every((b: any) => b.type !== "server_tool_use" || rendus.has(b.id));
     const vus: Promise<any>[] = [];
-    const r = await claude({ systeme: systeme(m, a), messages, outils: outils(m, a), effort: manager ? "medium" : "low", sansOutil: a.pas > a.pas_max + 2 }, (b) => {
+    const r = await claude({ systeme: systeme(m, a), messages, outils: outils(m, a, sansWeb), effort: manager ? "medium" : "low", sansOutil: a.pas > a.pas_max + 2 }, (b) => {
       const t = b.type === "server_tool_use" ? (b.name === "web_search" ? ["recherche", `Cherche « ${b.input?.query || ""} »`] : ["lecture", `Lit ${b.input?.url || ""}`])
         : manager && (b.type === "text" || b.type === "thinking") && (b.text || b.thinking || "").trim() ? ["decision", (b.text || b.thinking).trim().slice(0, 600)] : null;
       if (t) vus.push(db.journal(mid, a.id, t[0], t[1]), db.majAgent(a.id, { activite: t[1].slice(0, 200) }, a.pas));
@@ -224,6 +229,11 @@ export async function faireUnPas(id: string, db: Depot, claude: Appel): Promise<
       const ref = [...new Set([...(m.domaines_refuses || []), ...e.domaines])];
       await db.majMission(mid, { domaines_refuses: ref });
       await db.majAgent(a.id, { domaines: domainesDe(a.acces, ref), etat: "pret", pas: 0, pret_apres: new Date().toISOString() }, a.pas); return mid;
+    }
+    if (e?.credit) { // toute la mission s'arrête, « Reprendre » la continue au même endroit
+      await db.majAgent(a.id, { etat: "arrete", activite: "Crédit épuisé" }, a.pas);
+      await db.majMission(mid, { etat: "echec", erreur: msg, fini_at: new Date().toISOString() });
+      await db.journal(mid, a.id, "erreur", msg); return mid;
     }
     if (e?.definitif || a.essais >= 3) {
       await db.majAgent(a.id, { etat: "echec", resultat: "Échec : " + msg, activite: "En échec", fini_at: new Date().toISOString() }, a.pas);

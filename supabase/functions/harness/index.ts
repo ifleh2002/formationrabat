@@ -80,6 +80,7 @@ const appel: Appel = async (p, vu) => {
     if (e instanceof Anthropic.RateLimitError) throw Object.assign(new Error("Claude est très demandé."), { attente: Number(e.headers?.get?.("retry-after")) || 20 });
     if (e instanceof Anthropic.APIError && e.status && e.status >= 400 && e.status < 500) {
       const msg = String((e as any).error?.error?.message || e.message);
+      if (/credit balance/i.test(msg)) throw Object.assign(new Error("Le crédit Claude est épuisé. Rechargez-le sur platform.claude.com (Facturation), puis cliquez « Reprendre »."), { credit: true });
       const conf: string[] = p.outils.flatMap((o: any) => o.allowed_domains || []);
       const domaines = /domain|user agent/i.test(msg) ? conf.filter((d) => msg.includes(d)) : [];
       throw Object.assign(new Error(`Claude a refusé la demande (${e.status}) : ${msg}`), domaines.length ? { domaines } : { definitif: true });
@@ -148,7 +149,9 @@ Deno.serve(async (req) => {
       await db.majMission(id, { etat: "arretee", fini_at: new Date().toISOString() }); fond(suite(id, 0)); return rep(200, { ok: true });
     }
     if (b.action === "reprendre") {
-      ok(await sb.from("harness_agents").update({ etat: "pret", essais: 0, resultat: "", pret_apres: new Date().toISOString(), activite: "Reprend le travail" }).eq("mission_id", id).eq("profondeur", 0).eq("etat", "echec"));
+      const m = await db.mission(id); if (m.etat !== "echec") return rep(409, { error: "Cette mission n'est pas en échec." });
+      // Tous repassent en attente : harness_reveiller relance aussitôt ceux dont les agents attendus ont fini.
+      ok(await sb.from("harness_agents").update({ etat: "attend", essais: 0, resultat: "", fini_at: null, activite: "Reprend le travail" }).eq("mission_id", id).in("etat", ["echec", "arrete"]));
       ok(await sb.from("harness_missions").update({ etat: "en_cours", erreur: "", fini_at: null }).eq("id", id).eq("etat", "echec")); fond(suite(id)); return rep(200, { ok: true });
     }
     if (b.action === "valider") {
