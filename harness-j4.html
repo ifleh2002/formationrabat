@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harness J4 · Formation PHI &amp; IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script>
+<style>
+  .hj { font-size: 1.12rem; }
+  .hj .actions { margin-top: 12px; align-items: center; }
+  .hj label.t { display: block; font-weight: 700; margin: 14px 0 4px; }
+  .hj input[type=text], .hj textarea { width: 100%; font-size: 1.05rem; }
+  .hj-deux { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .hj-court { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .hj-suivi { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: start; }
+  @media (max-width: 900px) { .hj-deux, .hj-suivi, .hj-court { grid-template-columns: minmax(0, 1fr); } }
+  .hj-ligne { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--color-rule); }
+  .hj-ligne input { width: 20px; height: 20px; margin: 0; }
+  .hj-ligne label { cursor: pointer; } .hj-ligne small { display: block; color: var(--color-muted); font-size: .92rem; }
+  .hj-ligne .large { grid-column: 1 / -1; }
+  .hj-tete { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding: 14px 18px; border-radius: 12px; background: var(--color-sky-soft); margin-bottom: 18px; }
+  .hj-tete h3 { margin: 0; font-size: 1.4rem; } .hj-tete .fin { margin-inline-start: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .hj-tete .chiffre b { font-size: 1.35rem; font-variant-numeric: tabular-nums; color: var(--color-brand-2); }
+  .hj-agent { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; width: 100%; text-align: start; font: inherit; color: inherit; background: var(--color-paper); border: 1px solid var(--color-rule); border-radius: 12px; padding: 11px 14px; margin-bottom: 9px; }
+  .hj-agent:hover { border-color: var(--color-brand); }
+  .hj-agent.chef { background: var(--color-brand); color: var(--color-on-brand); border-color: var(--color-brand); }
+  .hj-agent .num { grid-row: span 2; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--color-paper-3); color: var(--color-ink); }
+  .hj-agent.en_cours .num, .hj-agent.pret .num { background: var(--color-sky); color: var(--color-accent-ink); animation: hj-pouls 1.6s ease-in-out infinite; }
+  .hj-agent.echec .num { background: var(--color-error); color: #fff; }
+  .hj-agent .act { grid-column: 2 / -1; font-size: .98rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hj-agent .etat { font-size: .92rem; font-weight: 600; }
+  .hj-enfants { margin-inline-start: 18px; padding-inline-start: 18px; border-inline-start: 2px solid var(--color-rule); }
+  @keyframes hj-pouls { 50% { opacity: .45; } } @media (prefers-reduced-motion: reduce) { .hj-agent .num { animation: none !important; } }
+  .hj-journal { max-height: 560px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+  .hj-journal li { padding: 8px 0; border-bottom: 1px solid var(--color-rule-2); font-size: 1rem; overflow-wrap: anywhere; }
+  .hj-journal .qui { font-weight: 700; } .hj-journal time { color: var(--color-muted); font-size: .88rem; margin-inline-end: 6px; font-variant-numeric: tabular-nums; }
+  .hj-journal .decision { background: var(--color-sky-soft); padding-inline: 12px; border-radius: 8px; font-size: 1.08rem; }
+  .hj-journal .controle, .hj-journal .relance, .hj-journal .erreur { background: #fff8e6; padding-inline: 12px; border-radius: 8px; }
+  .hj-tab { overflow-x: auto; } .hj-tab table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+  .hj-tab td, .hj-tab th { white-space: normal; border-bottom: 1px solid var(--color-rule); padding: 8px; text-align: start; vertical-align: top; }
+  .hj-note { border: 2px solid var(--color-brand); border-radius: 12px; padding: 8px 26px 20px; margin-bottom: 26px; background: var(--color-paper); }
+  .hj-note .corps { max-width: 80ch; font-size: 1.15rem; line-height: 1.55; } .hj-note .corps h4 { font-size: 1.3rem; color: var(--color-brand-2); margin: 20px 0 6px; }
+  .hj-note .corps a { overflow-wrap: anywhere; }
+  .hj-ctl { font-size: 1rem; margin: 10px 0; }
+  dialog.hj-dlg { width: min(900px, 94vw); max-height: 88vh; border: 0; border-radius: 14px; padding: 22px 26px; font-size: 1.05rem; color: var(--color-ink-2); }
+  dialog.hj-dlg::backdrop { background: rgb(10 25 45 / .55); } dialog.hj-dlg h4 { margin: 14px 0 2px; } dialog.hj-dlg p { margin: 4px 0; } dialog .brut { white-space: pre-wrap; overflow-wrap: anywhere; }
+   .hj-titre h2 { font-size: 2.2rem !important; margin: 0 0 6px !important; max-width: none; } .hj-titre .sous { max-width: none; margin-bottom: 18px; } .hj-suivi-on .hj-titre { display: none; } main:has(.hj-suivi-on) { padding-top: 18px; }
+  .hj-passees td:last-child { text-align: end; white-space: nowrap; }
+</style></head><body>
+<main><div class="wrap hj" style="max-width:1400px">
+  <div class="hj-titre"><h2>Harness J4 : le manager et ses agents</h2>
+  <p class="sous">Vous donnez la mission, les accès et les prompts des trois jours. Le manager crée ses agents, dirige leur travail et livre une note d'intelligence.</p></div>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<dialog class="hj-dlg" id="dlg" aria-label="Détail de l'agent"></dialog>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, $$, esc, API, message } = App;
+  const { copier, telecharger } = PhiAssistant;
+  if (!API.adminEmail()) { $('#zone').innerHTML = '<div class="msg info">Page réservée au formateur : connectez-vous dans l\'<a href="resultats.html">Espace formateur</a>.</div>'; return; }
+  // Liens Markdown [texte](https://…) en plus de la mise en forme commune ; tout est déjà échappé.
+  const md = (t) => PhiAssistant.md(t).replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const ACCES = [['officiel', 'Sources officielles', 'Ministère de la Santé, OMS, ECDC, CDC, Africa CDC, OMSA, FAO, ONSSA'], ['presse', 'Presse marocaine', 'Medias24, Hespress, Le360, Le Matin, MAP, SNRT… en français et en arabe'],
+    ['independant', 'Sources indépendantes', 'ProMED, ReliefWeb, MSF, Croix-Rouge, CIDRAP, Gavi…'], ['ouvert', 'Tout le web public', 'Remplace les listes ci-dessus pour les agents qui le reçoivent']];
+  const ETAT = { pret: 'Se prépare', en_cours: 'Travaille', attend: 'Attend ses agents', fini: 'Terminé', echec: 'En échec', arrete: 'Arrêté' };
+  const MISSION = { en_cours: 'En cours', livree: 'Note livrée', arretee: 'Arrêtée', echec: 'En échec' };
+  const COLS = 'id,parent_id,num,profondeur,nom,role,tache,contexte,contraintes,prompts,acces,etat,activite,resultat,created_at,fini_at';
+  let P = [], M = null, A = [], J = [], SG = [], minuteur = null, horloge = null, tour = 0, edition = false;
+  const lien = (u) => /^https?:\/\//i.test(u) ? esc(u) : '#';
+  const duree = (m) => { const s = Math.max(0, Math.round(((m.fini_at ? new Date(m.fini_at) : new Date()) - new Date(m.created_at)) / 1000)); return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}`; };
+  const heure = (d) => new Date(d).toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca' });
+  const nomPrompt = (s) => ((M && M.prompts.find(p => p.slug === s)) || P.find(p => p.slug === s) || { nom: s }).nom;
+  const nomAcces = (s) => (ACCES.find(a => a[0] === s) || [s, s])[1];
+  // Remplace un bloc seulement s'il a changé : pas de clignotement, le défilement et les clics restent en place.
+  const poser = (sel, h) => { const el = $(sel); if (el && el._h !== h) { const y = el.scrollTop; el.innerHTML = h; el._h = h; el.scrollTop = y; return true; } return false; };
+  const arret = () => { tour++; clearTimeout(minuteur); clearInterval(horloge); };
+
+  // ---------- 1. Préparer la mission
+  async function preparer() {
+    arret(); M = null; edition = false; $('.hj').classList.remove('hj-suivi-on');
+    let passees = [];
+    try { [P, passees] = await Promise.all([API.select('harness_prompts', 'select=*&order=ordre'), API.select('harness_missions', 'select=id,sujet,zone,etat,valide,created_at,fini_at&order=created_at.desc&limit=20')]); }
+    catch (x) { return message($('#zone'), 'err', x.message); }
+    const b = JSON.parse(localStorage.getItem('phi_j4_mission') || '{}');
+    const ligneP = (p) => `<div class="hj-ligne"><input type="checkbox" id="p-${esc(p.slug)}" data-p="${esc(p.slug)}" ${p.toujours || !b.prompts || b.prompts.includes(p.slug) ? 'checked' : ''} ${p.toujours ? 'disabled' : ''}>
+      <label for="p-${esc(p.slug)}"><b>${esc(p.nom)}</b> <span class="tag">Jour ${p.jour}</span><small>${esc(p.quand)}</small></label><button type="button" class="btn petit sec" data-voir="${esc(p.slug)}" aria-expanded="false">Voir</button>
+      <div class="large" id="t-${esc(p.slug)}" hidden><textarea rows="12" aria-label="Texte du prompt ${esc(p.nom)}">${esc(p.texte)}</textarea><div class="actions" style="margin-top:6px"><button type="button" class="btn petit" data-garder="${esc(p.slug)}">Enregistrer ce prompt</button><span></span></div></div></div>`;
+    $('#zone').innerHTML = `${passees.some(m => m.etat === 'en_cours') ? `<div class="msg info">Une mission est en cours. <button type="button" class="btn petit" data-m="${passees.find(m => m.etat === 'en_cours').id}">La suivre</button></div>` : ''}
+      <div class="hj-deux"><section><h3>1. La mission</h3>
+        <label class="t" for="h-sujet">Sujet de la veille</label><input type="text" id="h-sujet" maxlength="300" placeholder="ex. rougeole, méningite, intoxications alimentaires" value="${esc(b.sujet || '')}">
+        <div class="hj-court"><div><label class="t" for="h-zone">Zone</label><input type="text" id="h-zone" value="${esc(b.zone || 'Maroc')}"></div><div><label class="t" for="h-per">Période</label><input type="text" id="h-per" value="${esc(b.periode || '30 derniers jours')}"></div></div>
+        <label class="t" for="h-dem">Ce que le chef veut savoir (facultatif)</label><textarea id="h-dem" rows="3" placeholder="ex. Faut-il renforcer la surveillance ?">${esc(b.demande || '')}</textarea>
+        <details style="margin-top:14px"><summary><b>Ajouter un document ou des données</b> (facultatif)</summary><textarea id="h-dos" rows="8" style="margin-top:8px" placeholder="Collez ici un texte ou un tableau, sans nom ni téléphone."></textarea></details>
+        <h3 style="margin-top:28px">2. Les accès</h3>${ACCES.map(([k, n, q]) => `<div class="hj-ligne"><input type="checkbox" id="a-${k}" data-a="${k}" ${(b.acces || ['officiel', 'presse', 'independant']).includes(k) ? 'checked' : ''}><label for="a-${k}"><b>${n}</b><small>${q}</small></label></div>`).join('')}
+      </section><section><h3>3. Les prompts des trois jours</h3>
+        <p class="sous" style="margin-bottom:6px">Donnés à tous les agents :</p>${P.filter(p => p.toujours).map(ligneP).join('')}
+        <p class="sous" style="margin:18px 0 6px">Que le manager distribue à ses agents :</p>${P.filter(p => !p.toujours).map(ligneP).join('')}
+      </section></div>
+      <div class="actions" style="margin-top:26px"><button type="button" class="btn" id="h-go" style="font-size:1.25rem;padding:14px 30px">Lancer le manager</button><span class="sous" style="margin:0">La note arrive en quelques minutes. Le travail continue même si vous fermez la page.</span></div><div id="h-m"></div>
+      ${passees.length ? `<h3 style="margin-top:36px">Missions précédentes</h3><div class="hj-tab hj-passees"><table><tbody>${passees.map(m => `<tr><td><b>${esc(m.sujet)}</b>, ${esc(m.zone)}</td><td>${new Date(m.created_at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Casablanca' })}</td><td>${m.valide ? 'Validée' : MISSION[m.etat]}</td><td><button type="button" class="btn petit sec" data-m="${m.id}">Ouvrir</button> ${m.etat === 'en_cours' ? '' : `<button type="button" class="btn petit danger" data-sup="${m.id}">Supprimer</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+    $$('[data-m]').forEach(x => x.onclick = () => suivre(x.dataset.m));
+    $$('[data-sup]').forEach(x => x.onclick = async () => { if (!x._ok) { x._ok = true; x.textContent = 'Confirmer'; return; } try { await API.harness('supprimer', { mission: x.dataset.sup }); preparer(); } catch (e) { message($('#h-m'), 'err', e.message); } });
+    $$('[data-voir]').forEach(x => x.onclick = () => { const t = $('#t-' + x.dataset.voir); t.hidden = !t.hidden; x.textContent = t.hidden ? 'Voir' : 'Fermer'; x.setAttribute('aria-expanded', String(!t.hidden)); });
+    $$('[data-garder]').forEach(x => x.onclick = async () => {
+      const t = $('#t-' + x.dataset.garder), texte = $('textarea', t).value.trim(), dit = $('span', t); if (!texte) return void (dit.textContent = 'Le prompt est vide.');
+      x.disabled = true; try { await API.saveHarnessPrompt(x.dataset.garder, { texte }); P.find(p => p.slug === x.dataset.garder).texte = texte; dit.textContent = 'Enregistré.'; } catch (e) { dit.textContent = e.message; } x.disabled = false;
+    });
+    $('#h-go').onclick = async (ev) => {
+      const v = { sujet: $('#h-sujet').value.trim(), zone: $('#h-zone').value.trim(), periode: $('#h-per').value.trim(), demande: $('#h-dem').value.trim(), acces: $$('[data-a]').filter(x => x.checked).map(x => x.dataset.a), prompts: $$('[data-p]').filter(x => x.checked).map(x => x.dataset.p) };
+      localStorage.setItem('phi_j4_mission', JSON.stringify(v));
+      if (!v.sujet) { $('#h-sujet').focus(); return message($('#h-m'), 'err', 'Écrivez le sujet de la veille.'); }
+      const modif = P.find(p => { const t = $('#t-' + p.slug + ' textarea'); return t && t.value.trim() !== p.texte.trim(); });
+      if (modif) return message($('#h-m'), 'err', `Le prompt « ${modif.nom} » est modifié mais pas enregistré : enregistrez-le d'abord.`);
+      const bt = ev.currentTarget; bt.disabled = true; message($('#h-m'), 'info', 'Le manager prend son poste…');
+      try { const r = await API.harness('lancer', Object.assign({ dossier: $('#h-dos').value }, v)); suivre(r.mission); window.scrollTo(0, 0); } catch (x) { message($('#h-m'), 'err', x.message); bt.disabled = false; }
+    };
+  }
+
+  // ---------- 2. Suivre le travail
+  function suivre(id) {
+    arret(); const t = tour; M = null; A = []; J = []; SG = []; edition = false; $('.hj').classList.add('hj-suivi-on');
+    $('#zone').innerHTML = '<div id="v-tete"></div><div id="v-m"></div><div id="v-note"></div><div class="hj-suivi"><section><h3>L\'équipe</h3><p class="sous" style="margin-bottom:10px">Cliquez un agent pour lire sa mission et son rapport.</p><div id="v-eq"></div></section><section><h3>En direct</h3><ol class="hj-journal" id="v-jo" aria-live="off"></ol></section></div><section id="v-sg" style="margin-top:28px"></section>';
+    $('#v-eq').onclick = (e) => { const b = e.target.closest('[data-ag]'); if (b) detail(b.dataset.ag); };
+    const cycle = async () => {
+      if (t !== tour) return; const q = 'mission_id=eq.' + id;
+      try {
+        const der = J.length ? J[J.length - 1].id : 0;
+        const [m, a, j, s] = await Promise.all([API.select('harness_missions', 'select=*&id=eq.' + id), API.select('harness_agents', `select=${COLS}&${q}&order=num`), API.select('harness_journal', `select=*&${q}&id=gt.${der}&order=id`), API.select('harness_signaux', `select=*&${q}&order=num`)]);
+        if (t !== tour) return; if (!m.length) return preparer();
+        M = m[0]; A = a; J = J.concat(j.filter(x => x.id > der)); SG = s; afficher();
+        if ($('#v-m')._coupe) { $('#v-m').innerHTML = ''; $('#v-m')._coupe = false; }
+      } catch (x) { if (t !== tour) return; message($('#v-m'), 'err', 'Connexion interrompue, nouvel essai : ' + x.message); $('#v-m')._coupe = true; }
+      if (!M || M.etat === 'en_cours') minuteur = setTimeout(cycle, 2500);
+    };
+    cycle(); horloge = setInterval(() => { if (M && M.etat === 'en_cours' && $('#v-t')) $('#v-t').textContent = duree(M); }, 1000);
+  }
+  const action = async (nom, extra, b) => { if (b) b.disabled = true; try { await API.harness(nom, Object.assign({ mission: M.id }, extra || {})); const id = M.id; if (nom === 'valider') return true; suivre(id); } catch (x) { message($('#v-m'), 'err', x.message); if (b) b.disabled = false; } };
+
+  function afficher() {
+    const nb = A.filter(a => a.profondeur > 0).length;
+    if (poser('#v-tete', `<div class="hj-tete"><h3>${esc(M.sujet)}, ${esc(M.zone)}</h3><span class="tag ${M.etat === 'en_cours' ? 'on' : 'in'}">${M.valide ? 'Note validée' : MISSION[M.etat]}</span>
+      <span class="chiffre"><b id="v-t"></b></span><span class="chiffre"><b>${nb}</b> agent${nb > 1 ? 's' : ''}</span><span class="chiffre"><b>${M.recherches}</b> recherches</span><span class="chiffre"><b>${SG.length}</b> informations</span>
+      <span class="fin">${M.etat === 'en_cours' ? '<button type="button" class="btn petit danger" id="v-stop">Arrêter</button>' : ''}${M.etat === 'echec' ? '<button type="button" class="btn petit" id="v-rep">Reprendre</button>' : ''}<button type="button" class="btn petit sec" id="v-new">${M.etat === 'en_cours' ? 'Retour' : 'Nouvelle mission'}</button></span></div>
+      ${M.erreur ? `<div class="msg err">${esc(M.erreur)}</div>` : ''}`)) {
+      $('#v-new').onclick = preparer; if ($('#v-stop')) $('#v-stop').onclick = (e) => { const b = e.currentTarget; if (!b._ok) { b._ok = true; b.textContent = 'Confirmer l\'arrêt'; return; } action('arreter', null, b); };
+      if ($('#v-rep')) $('#v-rep').onclick = (e) => action('reprendre', null, e.currentTarget);
+    }
+    $('#v-t').textContent = duree(M);
+    const carte = (a) => `<button type="button" class="hj-agent ${a.profondeur ? '' : 'chef'} ${a.etat}" data-ag="${a.id}"><span class="num">${a.profondeur ? a.num : 'M'}</span><b>${esc(a.nom)}</b><span class="etat">${ETAT[a.etat]}</span><span class="act">${esc(a.etat === 'fini' ? (a.prompts.length ? 'Prompts : ' + a.prompts.map(nomPrompt).join(', ') : a.activite) : a.activite)}</span></button>${enfants(a.id)}`;
+    const enfants = (id) => { const l = A.filter(x => x.parent_id === id); return l.length ? `<div class="hj-enfants">${l.map(carte).join('')}</div>` : ''; };
+    poser('#v-eq', A.filter(a => !a.parent_id).map(carte).join(''));
+    const qui = Object.fromEntries(A.map(a => [a.id, a.nom]));
+    const joli = (x) => { if (x.type !== 'lecture') return esc(x.texte); const u = x.texte.replace(/^Lit /, ''); let h = u; try { h = new URL(u).hostname.replace(/^www\./, ''); } catch (e) { /* texte brut */ } return `Lit <a href="${lien(u)}" target="_blank" rel="noopener">${esc(h)}</a>`; };
+    poser('#v-jo', J.slice().reverse().map(x => `<li class="${esc(x.type)}"><time>${heure(x.created_at)}</time><span class="qui">${esc(qui[x.agent_id] || 'Harness')}</span> : ${joli(x)}</li>`).join(''));
+    const rang = (s) => s.priorite || (s.classement ? 9 : 5);
+    poser('#v-sg', SG.length ? `<h3>Les informations trouvées</h3><div class="hj-tab"><table><thead><tr><th>N°</th><th style="min-width:22em">Information</th><th>Lieu</th><th>Date</th><th>Cas</th><th>Source</th><th>Tri</th></tr></thead><tbody>${SG.slice().sort((a, b) => rang(a) - rang(b) || a.num - b.num).map(s => `<tr><td>${s.num}</td><td><b>${esc(s.titre)}</b><br>${esc(s.resume)}</td><td>${esc(s.lieu)}</td><td>${esc(s.date_info)}</td><td>${esc(s.cas)}</td><td><a href="${lien(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a><br><span class="tag">${esc(s.type_source)}</span></td><td>${s.classement ? `<b>${esc(s.classement)}</b>${s.priorite ? `<br>Priorité ${s.priorite}` : ''}` : 'Pas encore trié'}</td></tr>`).join('')}</tbody></table></div>` : '');
+    if (!edition) note();
+  }
+  function note() {
+    if (M.etat !== 'livree') return poser('#v-note', '');
+    const ok = !M.controles.length;
+    if (!poser('#v-note', `<div class="hj-note"><h3 style="font-size:1.6rem;margin-top:14px">${esc(M.note_titre || M.sujet)}</h3>
+      <div class="hj-ctl">${ok ? '✓ Contrôles passés : plan en six titres, liens vus par les agents, longueur, note vérifiée par un autre agent.' : `<div class="msg err"><b>Livrée avec des réserves</b><br>${M.controles.map(esc).join('<br>')}</div>`}</div>
+      <div class="actions"><button type="button" class="btn petit" id="n-pdf">Télécharger en PDF</button><button type="button" class="btn petit sec" id="n-cp">Copier</button><button type="button" class="btn petit sec" id="n-dl">Télécharger (.md)</button><button type="button" class="btn petit sec" id="n-ed">Corriger la note</button></div>
+      <div class="corps" dir="auto">${md(M.note)}</div>
+      <div class="actions">${M.valide ? `<b>✓ Validée par un humain le ${new Date(M.valide_at).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Africa/Casablanca' })}</b><button type="button" class="btn petit sec" id="n-inv">Retirer la validation</button>` : '<button type="button" class="btn" id="n-val">Je valide cette note</button><span class="sous" style="margin:0">Avant de valider : ouvrez les liens et vérifiez les chiffres.</span>'}</div></div>`)) return;
+    $('#n-pdf').onclick = (e) => notePdf(e.currentTarget); $('#n-cp').onclick = (e) => copier(M.note, e.currentTarget); $('#n-dl').onclick = () => telecharger('Note-intelligence.md', `# ${M.note_titre}\n\n${M.note}`);
+    const valider = async (valide, texte, b) => { if (await action('valider', { valide, note: texte }, b)) { M.valide = valide; M.valide_at = new Date().toISOString(); if (texte) M.note = texte; edition = false; afficher(); } };
+    if ($('#n-val')) $('#n-val').onclick = (e) => valider(true, '', e.currentTarget); if ($('#n-inv')) $('#n-inv').onclick = (e) => valider(false, '', e.currentTarget);
+    $('#n-ed').onclick = () => { edition = true; $('#v-note')._h = null; $('.hj-note .corps').innerHTML = `<textarea id="n-tx" rows="26" aria-label="Texte de la note"></textarea><div class="actions"><button type="button" class="btn" id="n-ok">Enregistrer la correction</button><button type="button" class="btn sec" id="n-non">Annuler</button></div>`; $('#n-tx').value = M.note; $('#n-ed').disabled = true;
+      $('#n-ok').onclick = (e) => { const t = $('#n-tx').value.trim(); if (t) valider(false, t, e.currentTarget); }; $('#n-non').onclick = () => { edition = false; note(); }; };
+  }
+  function detail(id) {
+    const a = A.find(x => x.id === id); if (!a) return; const d = $('#dlg');
+    const b = (t, x) => x ? `<h4>${t}</h4><p class="brut">${esc(x)}</p>` : '';
+    d.innerHTML = `<div class="actions" style="justify-content:space-between;margin:0"><h3 style="margin:0">${a.profondeur ? `Agent n° ${a.num} : ` : ''}${esc(a.nom)}</h3><button type="button" class="btn petit sec" id="d-x">Fermer</button></div>
+      ${a.profondeur ? `<p>${ETAT[a.etat]}. Prompts : ${a.prompts.length ? a.prompts.map(s => `<span class="tag in">${esc(nomPrompt(s))}</span>`).join(' ') : 'règles communes seulement'}. Accès : ${a.acces.length ? a.acces.map(s => `<span class="tag">${esc(nomAcces(s))}</span>`).join(' ') : 'pas de web'}.</p>${b('Rôle', a.role)}${b('Tâche', a.tache)}${b('Contexte', a.contexte)}${b('Contraintes', a.contraintes)}${a.resultat ? `<h4>Son rapport</h4>${md(a.resultat)}` : ''}`
+        : `<p>${ETAT[a.etat]}. Le manager a reçu la mission, ${M.prompts.length} prompts et ces accès : ${M.acces.map(s => `<span class="tag">${esc(nomAcces(s))}</span>`).join(' ') || 'aucun'}.</p><h4>Ses décisions</h4>${J.filter(x => x.agent_id === a.id && x.type === 'decision').map(x => `<p>${heure(x.created_at)} : ${esc(x.texte)}</p>`).join('') || '<p>Pas encore.</p>'}`}`;
+    $('#d-x').onclick = () => d.close(); d.showModal(); d.scrollTop = 0;
+  }
+  $('#dlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+  // ---------- 3. La note en PDF (même méthode que l'Atelier J3)
+  const STYLE = '.n{font-family:Epilogue,Arial,sans-serif;color:#111;font-size:11.5pt;line-height:1.45}.n h4{color:#1d4e89;font-size:13.5pt;margin:13px 0 4px;page-break-after:avoid}.n p,.n li{margin:3px 0;page-break-inside:avoid}.n a{color:#1d4e89}.n table{border-collapse:collapse;width:100%;font-size:10pt}.n td,.n th{border:1px solid #999;padding:4px 6px;text-align:start;vertical-align:top}.n tr{page-break-inside:avoid}';
+  const pageNote = () => `<div class="n"><div style="border-bottom:3px solid #1d4e89;padding-bottom:6px;margin-bottom:10px"><div style="font-size:17pt;font-weight:700;color:#1d4e89">${esc(M.note_titre || M.sujet)}</div><div style="font-size:10pt;color:#555">Note d'intelligence · ${new Date(M.fini_at || M.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} · ${M.valide ? 'validée par un humain' : 'projet rédigé par des agents IA, à valider par un humain'}</div></div><div dir="auto">${md(M.note)}</div></div>`;
+  async function notePdf(bouton) {
+    const t0 = bouton.textContent; bouton.disabled = true; bouton.textContent = 'Préparation du PDF…';
+    try {
+      const box = document.createElement('iframe'); box.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1200px;border:0'; document.body.appendChild(box);
+      const doc = box.contentDocument; doc.open(); doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>body{margin:0;background:#fff;width:180mm}${STYLE}</style></head><body>${pageNote()}</body></html>`); doc.close();
+      try {
+        await new Promise((ok, ko) => { const s = doc.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; s.onload = ok; s.onerror = ko; doc.head.appendChild(s); setTimeout(ko, 15000); });
+        const w = box.contentWindow; const o = w.JSON.parse(JSON.stringify({ margin: [12, 12, 14, 12], filename: 'Note-intelligence.pdf', image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'h4', 'p', 'li'] } }));
+        await w.html2pdf().set(o).from(doc.querySelector('.n')).save();
+      } finally { setTimeout(() => box.remove(), 5000); }
+    } catch (x) {
+      const w = window.open('', '_blank');
+      if (!w) message($('#v-m'), 'err', 'Le navigateur a bloqué la fenêtre : autorisez les fenêtres pour ce site, puis recommencez.');
+      else { w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Note-intelligence</title><style>@page{size:A4;margin:15mm}body{margin:0}${STYLE}</style></head><body>${pageNote()}</body></html>`); w.document.close(); w.focus(); setTimeout(() => w.print(), 400); }
+    }
+    bouton.disabled = false; bouton.textContent = t0;
+  }
+
+  // À l'ouverture : la mission en cours s'il y en a une, sinon le formulaire.
+  API.select('harness_missions', 'select=id&etat=eq.en_cours&limit=1').then(l => l.length ? suivre(l[0].id) : preparer()).catch(x => message($('#zone'), 'err', x.message));
+});
+</script>
+</body></html>
