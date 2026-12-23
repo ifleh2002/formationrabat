@@ -453,6 +453,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------------------------------------------------------- messagerie
   let msgCible = 'tous', msgChoix = new Set();
+  // Textes et fichiers envoyés par les inscrits (page « Messages » de l'inscrit, fonction envoyer-formateur).
+  async function recus(nomP, date) {
+    const z = $('#recus'); if (!z) return;
+    let L; try { L = await API.envoisRecus(); } catch (x) { z.innerHTML = `<h3>Reçus des inscrits</h3><p class="msg err">${esc(x.message)}</p>`; return; }
+    const nl = L.filter(e => !e.lu).length;
+    const tb = $('#tabs button[data-t="msg"]'); if (tb) tb.textContent = 'Messages' + (nl ? ` (${nl} reçu${nl > 1 ? 's' : ''})` : '');
+    const grp = (id) => { const p = D.participants.find(x => x.id === id); return p && p.groupe_id ? ' · ' + esc(nomGroupe(p.groupe_id)) : ''; };
+    z.innerHTML = `<h3>Reçus des inscrits (${L.length}${nl ? `, dont ${nl} non lu${nl > 1 ? 's' : ''}` : ''})</h3>` + (L.map(e => `<details class="message ${e.lu ? '' : 'non-lu'}" data-rid="${e.id}"><summary><span class="m-sujet">${e.lu ? '' : '<span class="pastille">nouveau</span> '}${esc(nomP(e.participant_id))}${grp(e.participant_id)}${e.fichier_nom ? ' · 📎' : ''}</span><span class="m-date">${esc(date(e.created_at))}</span></summary>
+        ${e.texte ? `<div class="m-corps">${esc(e.texte)}</div>` : ''}
+        <div class="actions">${e.fichier_path ? `<button class="btn petit sec" data-rpj="1">Ouvrir ${esc(e.fichier_nom || 'le fichier')}</button>` : ''}${e.lu ? `<button class="btn petit sec" data-rlu="1">Marquer non lu</button>` : ''}<button class="btn petit danger" data-rdel="1">Supprimer</button></div></details>`).join('') || '<div class="vide">Rien reçu pour le moment.</div>');
+    $$('[data-rid]', z).forEach(d => {
+      const e = L.find(x => x.id === d.dataset.rid);
+      d.addEventListener('toggle', async () => { if (d.open && !e.lu) { try { await API.marquerEnvoi(e.id, true); e.lu = true; d.classList.remove('non-lu'); $('.pastille', d)?.remove(); const n = L.filter(x => !x.lu).length; if (tb) tb.textContent = 'Messages' + (n ? ` (${n} reçu${n > 1 ? 's' : ''})` : ''); } catch (x) { /* rien */ } } });
+      const rl = $('[data-rlu]', d); if (rl) rl.onclick = async () => { try { await API.marquerEnvoi(e.id, false); recus(nomP, date); } catch (x) { alert(x.message); } };
+      const pj = $('[data-rpj]', d); if (pj) pj.onclick = async () => {
+        const w = window.open('', '_blank');
+        try { const u = await API.lienPieceJointe(e.fichier_path); if (w) w.location = u; else location.href = u; } catch (x) { if (w) w.close(); alert(x.message); }
+      };
+      const del = $('[data-rdel]', d); del.onclick = async () => {
+        if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Confirmer ?'; return; }
+        try { await API.deleteEnvoi(e); recus(nomP, date); } catch (x) { alert(x.message); }
+      };
+    });
+  }
   function messagerie() {
     if (D.messages === null) { sec('msg').innerHTML = '<p class="msg info">La messagerie sera disponible dès que le script <b>migration-messages.sql</b> aura été lancé dans Supabase.</p>'; return; }
     const parts = D.participants.slice().sort((a, b) => a.nom.localeCompare(b.nom));
@@ -472,7 +496,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <label class="case"><input type="checkbox" id="m-site" checked> <span>Sur le site (page « Messages » du participant)</span></label>
           <label class="case"><input type="checkbox" id="m-mail"> <span>Par e-mail (depuis votre Gmail, avec le fichier en pièce jointe)</span></label></div>
         <div id="m-res"></div><button class="btn" id="m-go">Envoyer</button></form>
-      <div><h3>Messages envoyés (${D.messages.length})</h3>${D.messages.map(m => { const ds = destsDe(m.id), lus = ds.filter(d => d.lu_at).length;
+      <div><div id="recus"><h3>Reçus des inscrits</h3><div class="vide">Chargement…</div></div><h3 style="margin-top:var(--space-lg)">Messages envoyés (${D.messages.length})</h3>${D.messages.map(m => { const ds = destsDe(m.id), lus = ds.filter(d => d.lu_at).length;
           const ok = ds.filter(d => d.email_statut === 'envoye').length, ko = ds.filter(d => d.email_statut === 'echec').length, sans = ds.filter(d => d.email_statut === 'sans_email').length;
           return `<details class="message envoye"><summary><span class="m-sujet">${esc(m.sujet)}</span><span class="m-date">${esc(date(m.created_at))}</span></summary>
             <p class="sous" style="margin:6px 0">À : ${esc(m.cible || ds.length + ' inscrit(s)')}. ${m.sur_site ? `Sur le site : lu par ${lus}/${ds.length}.` : ''} ${m.par_email ? `E-mail : ${ok} envoyé(s)${ko ? `, ${ko} échec(s)` : ''}${sans ? `, ${sans} sans adresse` : ''}.` : ''}</p>
@@ -508,6 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
         message($('#m-res'), 'ok', `Message envoyé à ${ids.length} inscrit(s)${sur_site ? ', visible sur le site' : ''}. ${txt}`);
       } catch (x) { message($('#m-res'), 'err', x.message); $('#m-go').disabled = false; }
     };
+    recus(nomP, date);
     $$('[data-renv]', sec('msg')).forEach(b => b.onclick = async () => { b.disabled = true; const t = await mails(b.dataset.renv); await charger(); message($('#m-res'), 'info', t); });
     $$('[data-mdel]', sec('msg')).forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }

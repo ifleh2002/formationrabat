@@ -6,25 +6,68 @@
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/content.js"></script><script src="assets/config.js"></script>
 
-<script src="assets/app.js"></script></head><body>
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script></head><body>
 <main><div class="wrap" style="max-width:820px">
-  <h2>Messages du formateur</h2>
-  <p class="sous">Consignes, rappels et fichiers envoyés par le formateur.</p>
+  <h2>Messages</h2>
+  <p class="sous">Écrivez au formateur ou envoyez-lui un fichier, et retrouvez ses consignes, rappels et fichiers.</p>
   <div id="zone"><div class="vide">Chargement…</div></div>
 </div></main>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const { $, $$, esc, API, Moi, message, demanderCode } = App;
   const date = (d) => new Date(d).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  async function mesEnvois() {
+    try {
+      const r = await API.envoiFormateur(Moi.code, 'liste');
+      $('#mes-envois').innerHTML = r.envois.length ? `<h3 style="margin-top:var(--space-md)">Mes envois au formateur (${r.envois.length})</h3>` + r.envois.map(e => `<div class="message envoye" style="padding:8px 12px"><span class="m-date">${esc(date(e.created_at))}</span>${e.lu ? ' <span class="tag in">Lu par le formateur</span>' : ''}
+        ${e.texte ? `<div class="m-corps" style="margin-top:4px">${esc(e.texte)}</div>` : ''}${e.fichier_nom ? `<p class="sous" style="margin:4px 0 0">📎 ${esc(e.fichier_nom)}</p>` : ''}</div>`).join('') : '';
+    } catch (x) { $('#mes-envois').innerHTML = ''; }
+  }
+  function formulaire() {
+    $('#envoi').innerHTML = `<form class="carte" id="f-env" novalidate><h3>Écrire au formateur</h3>
+        <div class="champ"><label for="e-texte">Votre message</label><textarea id="e-texte" rows="5" maxlength="20000" placeholder="Une question, une réponse, une remarque…"></textarea></div>
+        <div class="champ"><span class="lbl">Fichier <span class="opt">(facultatif : photo, PDF, Word, Excel… 10 Mo au plus)</span></span>
+          <div class="actions" style="margin:4px 0"><label class="btn petit sec" for="e-photo">Prendre une photo</label><label class="btn petit sec" for="e-fichier">Joindre un fichier</label></div>
+          <input type="file" id="e-photo" accept="image/*" capture="environment" hidden><input type="file" id="e-fichier" hidden>
+          <div id="e-nom" class="sous"></div></div>
+        <div id="m-env"></div><button class="btn" id="e-go">Envoyer au formateur</button></form><div id="mes-envois"></div>`;
+    let fichier = null;
+    const vider = () => { fichier = null; $('#e-nom').innerHTML = ''; $('#e-photo').value = ''; $('#e-fichier').value = ''; };
+    const choisir = (inp) => inp.onchange = () => { fichier = inp.files[0] || null; if (!fichier) return vider();
+      $('#e-nom').innerHTML = `📎 ${esc(fichier.name)} <button type="button" class="btn petit sec" id="e-sans">Retirer</button>`; $('#e-sans').onclick = vider; };
+    choisir($('#e-photo')); choisir($('#e-fichier'));
+    $('#f-env').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const texte = $('#e-texte').value.trim();
+      if (!texte && !fichier) return message($('#m-env'), 'err', 'Écrivez un message ou joignez un fichier.');
+      $('#e-go').disabled = true; message($('#m-env'), 'info', 'Envoi en cours…');
+      try {
+        let f = null;
+        if (fichier) {
+          let blob = fichier, type = fichier.type || 'application/octet-stream', nom = fichier.name || 'fichier';
+          if (/^image\/(jpeg|png|webp|heic|heif)/i.test(type) && fichier.size > 1500000) {
+            try { blob = await PhiAssistant.reduire(fichier); type = 'image/jpeg'; nom = nom.replace(/\.[^.]+$/, '') + '.jpg'; } catch (x) { blob = fichier; }
+          }
+          if (blob.size > 10 * 1024 * 1024) throw new Error('Fichier trop lourd (10 Mo au plus).');
+          f = { nom, type, donnees: await PhiAssistant.enBase64(blob) };
+        }
+        await API.envoiFormateur(Moi.code, 'envoyer', { texte, fichier: f });
+        formulaire(); message($('#m-env'), 'ok', 'Envoyé au formateur.');
+      } catch (x) { message($('#m-env'), 'err', x.message); $('#e-go').disabled = false; }
+    };
+    mesEnvois();
+  }
   demanderCode($('#zone'), async (me) => {
+    $('#zone').innerHTML = '<div id="envoi"></div><h3 style="margin-top:var(--space-lg)">Messages du formateur</h3><div id="liste"><div class="vide">Chargement…</div></div>';
+    formulaire();
     try {
       const liste = await API.mesMessages(Moi.code);
-      if (!liste.length) return ($('#zone').innerHTML = '<div class="vide">Aucun message pour le moment.</div>');
-      $('#zone').innerHTML = liste.map(m => `<details class="message ${m.lu ? '' : 'non-lu'}" data-id="${m.id}">
+      if (!liste.length) return ($('#liste').innerHTML = '<div class="vide">Aucun message pour le moment.</div>');
+      $('#liste').innerHTML = liste.map(m => `<details class="message ${m.lu ? '' : 'non-lu'}" data-id="${m.id}">
         <summary><span class="m-sujet">${m.lu ? '' : '<span class="pastille">nouveau</span> '}${esc(m.sujet)}</span><span class="m-date">${esc(date(m.date))}</span></summary>
         <div class="m-corps">${esc(m.corps)}</div>
         ${m.fichier_path ? `<div class="m-fichier"><button class="btn petit sec" data-pj="${esc(m.fichier_path)}">Télécharger ${esc(m.fichier_nom || 'la pièce jointe')}</button></div>` : ''}</details>`).join('');
-      $$('details.message').forEach(d => d.addEventListener('toggle', async () => {
+      $$('#liste details.message').forEach(d => d.addEventListener('toggle', async () => {
         if (!d.open || !d.classList.contains('non-lu')) return;
         d.classList.remove('non-lu'); $('.pastille', d)?.remove();
         try { await API.messageLu(Moi.code, d.dataset.id); const p = $('nav.menu a[href="messages.html"] .pastille'); if (p) { const n = Number(p.textContent) - 1; n > 0 ? (p.textContent = n) : p.remove(); } } catch (e) { /* rien */ }
@@ -34,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try { const u = await API.lienPieceJointe(b.dataset.pj); if (w) w.location = u; else location.href = u; }
         catch (e) { if (w) w.close(); alert(e.message); }
       });
-    } catch (e) { /mes_messages|schema cache/.test(e.message) ? ($('#zone').innerHTML = '<div class="vide">Aucun message pour le moment.</div>') : message($('#zone'), 'err', e.message); }
+    } catch (e) { /mes_messages|schema cache/.test(e.message) ? ($('#liste').innerHTML = '<div class="vide">Aucun message pour le moment.</div>') : message($('#liste'), 'err', e.message); }
   });
 });
 </script>

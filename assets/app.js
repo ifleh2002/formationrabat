@@ -155,6 +155,14 @@
       return this._req(`/rest/v1/messages?id=eq.${m.id}`, { method: 'DELETE' });
     },
     mesMessages(code) { return this.rpc('mes_messages', { p_code: code }); },
+    // ---- envois des inscrits au formateur (fonction envoyer-formateur, table envois_formateur)
+    envoiFormateur(code, action, extra) { return this._req('/functions/v1/envoyer-formateur', { method: 'POST', body: JSON.stringify(Object.assign({ code, action }, extra || {})) }); },
+    envoisRecus() { return this._req('/rest/v1/envois_formateur?select=*&order=created_at.desc&limit=500'); },
+    marquerEnvoi(id, lu) { return this._req(`/rest/v1/envois_formateur?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ lu }) }); },
+    async deleteEnvoi(e) {
+      if (e.fichier_path) await this._req(`/storage/v1/object/messages/${e.fichier_path}`, { method: 'DELETE' }).catch(() => {});
+      return this._req(`/rest/v1/envois_formateur?id=eq.${e.id}`, { method: 'DELETE' });
+    },
     // ---- évaluation de la journée
     mesEvaluations(code) { return this.rpc('mes_evaluations', { p_code: code }); },
     evaluerJour(code, jour, notes, forts, ameliorer) { return this.rpc('evaluer_jour', { p_code: code, p_jour: jour, p_notes: notes, p_forts: forts, p_ameliorer: ameliorer }); },
