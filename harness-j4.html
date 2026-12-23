@@ -38,18 +38,19 @@
   .hj-journal .decision { background: var(--color-sky-soft); padding-inline: 12px; border-radius: 8px; font-size: 1.08rem; }
   .hj-journal .controle, .hj-journal .relance, .hj-journal .erreur { background: #fff8e6; padding-inline: 12px; border-radius: 8px; }
   .hj-tab { overflow-x: auto; } .hj-tab table { width: 100%; border-collapse: collapse; font-size: 1rem; }
-  .hj-tab td, .hj-tab th { border-bottom: 1px solid var(--color-rule); padding: 8px; text-align: start; vertical-align: top; }
+  .hj-tab td, .hj-tab th { white-space: normal; border-bottom: 1px solid var(--color-rule); padding: 8px; text-align: start; vertical-align: top; }
   .hj-note { border: 2px solid var(--color-brand); border-radius: 12px; padding: 8px 26px 20px; margin-bottom: 26px; background: var(--color-paper); }
   .hj-note .corps { max-width: 80ch; font-size: 1.15rem; line-height: 1.55; } .hj-note .corps h4 { font-size: 1.3rem; color: var(--color-brand-2); margin: 20px 0 6px; }
   .hj-note .corps a { overflow-wrap: anywhere; }
   .hj-ctl { font-size: 1rem; margin: 10px 0; }
   dialog.hj-dlg { width: min(900px, 94vw); max-height: 88vh; border: 0; border-radius: 14px; padding: 22px 26px; font-size: 1.05rem; color: var(--color-ink-2); }
   dialog.hj-dlg::backdrop { background: rgb(10 25 45 / .55); } dialog.hj-dlg h4 { margin: 14px 0 2px; } dialog.hj-dlg p { margin: 4px 0; } dialog .brut { white-space: pre-wrap; overflow-wrap: anywhere; }
+   .hj-titre h2 { font-size: 2.2rem !important; margin: 0 0 6px !important; max-width: none; } .hj-titre .sous { max-width: none; margin-bottom: 18px; } .hj-suivi-on .hj-titre { display: none; } main:has(.hj-suivi-on) { padding-top: 18px; }
   .hj-passees td:last-child { text-align: end; white-space: nowrap; }
 </style></head><body>
 <main><div class="wrap hj" style="max-width:1400px">
-  <h2>Harness J4 : le manager et ses agents</h2>
-  <p class="sous">Vous donnez la mission, les accès et les prompts des trois jours. Le manager crée ses agents, dirige leur travail et livre une note d'intelligence.</p>
+  <div class="hj-titre"><h2>Harness J4 : le manager et ses agents</h2>
+  <p class="sous">Vous donnez la mission, les accès et les prompts des trois jours. Le manager crée ses agents, dirige leur travail et livre une note d'intelligence.</p></div>
   <div id="zone"><div class="vide">Chargement…</div></div>
 </div></main>
 <dialog class="hj-dlg" id="dlg" aria-label="Détail de l'agent"></dialog>
@@ -59,10 +60,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const { copier, telecharger } = PhiAssistant;
   if (!API.adminEmail()) { $('#zone').innerHTML = '<div class="msg info">Page réservée au formateur : connectez-vous dans l\'<a href="resultats.html">Espace formateur</a>.</div>'; return; }
   // Liens Markdown [texte](https://…) en plus de la mise en forme commune ; tout est déjà échappé.
-  const md = (t) => PhiAssistant.md(t).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const md = (t) => PhiAssistant.md(t).replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   const ACCES = [['officiel', 'Sources officielles', 'Ministère de la Santé, OMS, ECDC, CDC, Africa CDC, OMSA, FAO, ONSSA'], ['presse', 'Presse marocaine', 'Medias24, Hespress, Le360, Le Matin, MAP, SNRT… en français et en arabe'],
     ['independant', 'Sources indépendantes', 'ProMED, ReliefWeb, MSF, Croix-Rouge, CIDRAP, Gavi…'], ['ouvert', 'Tout le web public', 'Remplace les listes ci-dessus pour les agents qui le reçoivent']];
-  const ETAT = { pret: 'Se prépare', en_cours: 'Travaille', attend: 'Attend ses agents', fini: 'A fini', echec: 'En échec', arrete: 'Arrêté' };
+  const ETAT = { pret: 'Se prépare', en_cours: 'Travaille', attend: 'Attend ses agents', fini: 'Terminé', echec: 'En échec', arrete: 'Arrêté' };
   const MISSION = { en_cours: 'En cours', livree: 'Note livrée', arretee: 'Arrêtée', echec: 'En échec' };
   const COLS = 'id,parent_id,num,profondeur,nom,role,tache,contexte,contraintes,prompts,acces,etat,activite,resultat,created_at,fini_at';
   let P = [], M = null, A = [], J = [], SG = [], minuteur = null, horloge = null, tour = 0, edition = false;
@@ -77,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------- 1. Préparer la mission
   async function preparer() {
-    arret(); M = null; edition = false;
+    arret(); M = null; edition = false; $('.hj').classList.remove('hj-suivi-on');
     let passees = [];
     try { [P, passees] = await Promise.all([API.select('harness_prompts', 'select=*&order=ordre'), API.select('harness_missions', 'select=id,sujet,zone,etat,valide,created_at,fini_at&order=created_at.desc&limit=20')]); }
     catch (x) { return message($('#zone'), 'err', x.message); }
@@ -118,7 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------- 2. Suivre le travail
   function suivre(id) {
-    arret(); const t = tour; M = null; A = []; J = []; SG = []; edition = false;
+    arret(); const t = tour; M = null; A = []; J = []; SG = []; edition = false; $('.hj').classList.add('hj-suivi-on');
     $('#zone').innerHTML = '<div id="v-tete"></div><div id="v-m"></div><div id="v-note"></div><div class="hj-suivi"><section><h3>L\'équipe</h3><p class="sous" style="margin-bottom:10px">Cliquez un agent pour lire sa mission et son rapport.</p><div id="v-eq"></div></section><section><h3>En direct</h3><ol class="hj-journal" id="v-jo" aria-live="off"></ol></section></div><section id="v-sg" style="margin-top:28px"></section>';
     $('#v-eq').onclick = (e) => { const b = e.target.closest('[data-ag]'); if (b) detail(b.dataset.ag); };
     const cycle = async () => {
@@ -153,7 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const joli = (x) => { if (x.type !== 'lecture') return esc(x.texte); const u = x.texte.replace(/^Lit /, ''); let h = u; try { h = new URL(u).hostname.replace(/^www\./, ''); } catch (e) { /* texte brut */ } return `Lit <a href="${lien(u)}" target="_blank" rel="noopener">${esc(h)}</a>`; };
     poser('#v-jo', J.slice().reverse().map(x => `<li class="${esc(x.type)}"><time>${heure(x.created_at)}</time><span class="qui">${esc(qui[x.agent_id] || 'Harness')}</span> : ${joli(x)}</li>`).join(''));
     const rang = (s) => s.priorite || (s.classement ? 9 : 5);
-    poser('#v-sg', SG.length ? `<h3>Les informations trouvées</h3><div class="hj-tab"><table><thead><tr><th>N°</th><th>Information</th><th>Lieu</th><th>Date</th><th>Cas</th><th>Source</th><th>Tri</th></tr></thead><tbody>${SG.slice().sort((a, b) => rang(a) - rang(b) || a.num - b.num).map(s => `<tr><td>${s.num}</td><td><b>${esc(s.titre)}</b><br>${esc(s.resume)}</td><td>${esc(s.lieu)}</td><td>${esc(s.date_info)}</td><td>${esc(s.cas)}</td><td><a href="${lien(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a><br><span class="tag">${esc(s.type_source)}</span></td><td>${s.classement ? `<b>${esc(s.classement)}</b>${s.priorite ? `<br>Priorité ${s.priorite}` : ''}` : 'Pas encore trié'}</td></tr>`).join('')}</tbody></table></div>` : '');
+    poser('#v-sg', SG.length ? `<h3>Les informations trouvées</h3><div class="hj-tab"><table><thead><tr><th>N°</th><th style="min-width:22em">Information</th><th>Lieu</th><th>Date</th><th>Cas</th><th>Source</th><th>Tri</th></tr></thead><tbody>${SG.slice().sort((a, b) => rang(a) - rang(b) || a.num - b.num).map(s => `<tr><td>${s.num}</td><td><b>${esc(s.titre)}</b><br>${esc(s.resume)}</td><td>${esc(s.lieu)}</td><td>${esc(s.date_info)}</td><td>${esc(s.cas)}</td><td><a href="${lien(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a><br><span class="tag">${esc(s.type_source)}</span></td><td>${s.classement ? `<b>${esc(s.classement)}</b>${s.priorite ? `<br>Priorité ${s.priorite}` : ''}` : 'Pas encore trié'}</td></tr>`).join('')}</tbody></table></div>` : '');
     if (!edition) note();
   }
   function note() {

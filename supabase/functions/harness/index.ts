@@ -66,8 +66,8 @@ const appel: Appel = async (p, vu) => {
   const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY"), maxRetries: 0, defaultHeaders: ws ? { "anthropic-workspace-id": ws } : undefined });
   const params: any = {
     model: MODELE, max_tokens: 16000, output_config: { effort: p.effort }, cache_control: { type: "ephemeral" },
-    betas: ["server-side-fallback-2026-07-01", "thinking-display-updates-2026-08-18"], fallbacks: "default",
-    thinking: { type: "adaptive", display: "updates" }, // les phrases du manager entre deux appels, pour la salle
+    betas: ["server-side-fallback-2026-07-01", "thinking-display-updates-2026-08-18", "thinking-binding-controls-2026-08-01"], fallbacks: "default",
+    thinking: { type: "adaptive", display: "updates", block_binding: { prefix_mismatch_behavior: "drop_block" } }, // une mise à jour du site ne casse pas une mission en cours ; les phrases du manager entre deux appels, pour la salle
     system: p.systeme, messages: p.messages, tools: p.outils, ...(p.sansOutil ? { tool_choice: { type: "none" } } : {}),
   };
   const ctl = new AbortController(); const h = setTimeout(() => ctl.abort(), DELAI);

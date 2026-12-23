@@ -40,7 +40,7 @@ export const domainesDe = (acces: string[], refuses: string[] = []) =>
   acces.includes("ouvert") ? [] : [...new Set(acces.flatMap((a) => ACCES[a]?.domaines || []))].filter((d) => !refuses.includes(d));
 
 // ---------- Outils
-export function outils(m: any, a: any, sansWeb = false): any[] {
+export function outils(m: any, a: any): any[] {
   const promptsDispo = m.prompts.filter((p: any) => !p.toujours).map((p: any) => p.slug);
   const web = a.acces.filter((x: string) => ACCES[x]);
   const o: any[] = [];
@@ -64,8 +64,8 @@ export function outils(m: any, a: any, sansWeb = false): any[] {
   if (web.length) {
     const d = a.domaines ?? domainesDe(web, m.domaines_refuses);
     const f = d.length ? { allowed_domains: d } : {};
-    if (!sansWeb) o.push({ type: "web_search_20260318", name: "web_search", max_uses: LIMITES.recherches, allowed_callers: ["direct"], ...f });
-    if (!sansWeb) o.push({ type: "web_fetch_20260318", name: "web_fetch", max_uses: LIMITES.lectures, max_content_tokens: 4000, allowed_callers: ["direct"], ...f });
+    o.push({ type: "web_search_20260318", name: "web_search", max_uses: LIMITES.recherches, allowed_callers: ["direct"], ...f });
+    o.push({ type: "web_fetch_20260318", name: "web_fetch", max_uses: LIMITES.lectures, max_content_tokens: 4000, allowed_callers: ["direct"], ...f });
     o.push({ name: "enregistrer_signal", description: "Enregistre dans la base commune une information trouvée sur le web. Une information = un appel. La base refuse les doublons et les liens que personne n'a vus.",
       input_schema: schema({
         titre: S("Événement en une ligne."), lieu: S("Lieu, ou « non précisé »."), date_info: S("Date de publication JJ/MM/AAAA, ou « non précisé »."),
@@ -136,7 +136,7 @@ export function controler(note: string, urls: string[], agents: any[]) {
   const vus = new Set(urls.map(url)); const def: string[] = [];
   const t = note.split("\n").filter((l) => /^\s*(#{1,6}\s|\*\*)/.test(l)).map(sansAccent); let pos = -1;
   for (const x of TITRES) { const i = t.findIndex((l, k) => k > pos && l.includes(x)); if (i < 0) { def.push(`Titre absent ou mal placé : « ${x} ». Attendu : six titres dans l'ordre demandé.`); break; } pos = i; }
-  const liens = [...note.matchAll(/https?:\/\/[^\s)\]>"»]+/g)].map((x) => x[0].replace(/[.,;:]+$/, ""));
+  const liens = [...note.matchAll(/https?:\/\/(?:[^\s()\]>"»]|\([^\s()]*\))+/g)].map((x) => x[0].replace(/[.,;:]+$/, ""));
   const faux = [...new Set(liens.filter((l) => !vus.has(url(l))))];
   if (faux.length) def.push(`Liens qu'aucun agent n'a vus pendant la mission : ${faux.join(" ; ")}. Remplace-les par les liens de la base ou retire le fait.`);
   if (urls.length && !liens.length) def.push("Aucun lien : chaque fait doit porter le lien de sa source.");
@@ -158,6 +158,8 @@ export async function faireUnPas(id: string, db: Depot, claude: Appel): Promise<
     const messages: any[] = a.messages ? JSON.parse(a.messages) : [];
     const dernier = a.pas >= a.pas_max;
     if (!messages.length) messages.push({ role: "user", content: debut(m, a) });
+    // Les recherches font le coût d'une mission. On le dit à l'agent sans toucher à ses outils : les changer en cours de route invalide la conversation.
+    const faites = messages.flatMap((x: any) => Array.isArray(x.content) ? x.content : []).filter((b: any) => b.type === "server_tool_use" && b.name === "web_search").length;
     if (a.attente) { // réponses des outils, dont les rapports des agents attendus
       const attente = JSON.parse(a.attente); const content: any[] = [];
       for (const x of attente) {
@@ -167,15 +169,11 @@ export async function faireUnPas(id: string, db: Depot, claude: Appel): Promise<
       }
       // Rien d'autre que des tool_result dans ce message : une recherche web peut être en attente.
       if (dernier) content[content.length - 1].content += manager ? "\n\n[Harness] Dernière étape : appelle livrer_note maintenant avec ce que tu as." : "\n\n[Harness] Dernière étape : rends ton rapport maintenant, sans nouvel outil.";
+      else if (faites >= LIMITES.recherchesAgent) content[content.length - 1].content += "\n\n[Harness] Recherches épuisées : ne cherche plus sur le web, enregistre ce qui est utile et rends ton rapport.";
       messages.push({ role: "user", content });
     }
-    // Le web est retiré à un agent qui a épuisé ses recherches : c'est lui qui fait le coût d'une mission.
-    const blocs = messages.flatMap((x: any) => Array.isArray(x.content) ? x.content : []);
-    const rendus = new Set(blocs.map((b: any) => b.tool_use_id)); // une recherche encore en attente a besoin de son outil
-    const sansWeb = blocs.filter((b: any) => b.type === "server_tool_use" && b.name === "web_search").length >= LIMITES.recherchesAgent
-      && blocs.every((b: any) => b.type !== "server_tool_use" || rendus.has(b.id));
     const vus: Promise<any>[] = [];
-    const r = await claude({ systeme: systeme(m, a), messages, outils: outils(m, a, sansWeb), effort: manager ? "medium" : "low", sansOutil: a.pas > a.pas_max + 2 }, (b) => {
+    const r = await claude({ systeme: systeme(m, a), messages, outils: outils(m, a), effort: manager ? "medium" : "low", sansOutil: a.pas > a.pas_max + 2 || (!manager && faites >= LIMITES.recherchesAgent + 5) }, (b) => {
       const t = b.type === "server_tool_use" ? (b.name === "web_search" ? ["recherche", `Cherche « ${b.input?.query || ""} »`] : ["lecture", `Lit ${b.input?.url || ""}`])
         : manager && (b.type === "text" || b.type === "thinking") && (b.text || b.thinking || "").trim() ? ["decision", (b.text || b.thinking).trim().slice(0, 600)] : null;
       if (t) vus.push(db.journal(mid, a.id, t[0], t[1]), db.majAgent(a.id, { activite: t[1].slice(0, 200) }, a.pas));
