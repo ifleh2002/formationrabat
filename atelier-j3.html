@@ -136,6 +136,43 @@ document.addEventListener('DOMContentLoaded', () => {
     return h;
   }
 
+  // Note d'intelligence en PDF : html2pdf (rendu par le navigateur, donc l'arabe et les tableaux restent justes) ; à défaut, fenêtre d'impression.
+  function pageNote(texte) {
+    const nom = (F.foyer && F.foyer.nom) || 'Bir Lkhir';
+    const d = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    return `<div class="note-pdf" style="font-family:Epilogue,Arial,sans-serif;color:#111;font-size:12pt;line-height:1.45;padding:4mm 2mm">
+      <div style="border-bottom:3px solid #1d4e89;padding-bottom:6px;margin-bottom:12px"><div style="font-size:18pt;font-weight:700;color:#1d4e89">Note d'intelligence : ${esc(nom)}</div>
+      <div style="font-size:10pt;color:#555">Cellule de veille · ${esc(d)} · Exercice de formation, données fictives</div></div>
+      <div dir="auto">${md(texte)}</div></div>`;
+  }
+  const STYLE_NOTE = `.note-pdf table{border-collapse:collapse;width:100%;margin:6px 0;font-size:10.5pt}.note-pdf td,.note-pdf th{border:1px solid #999;padding:4px 6px;text-align:start;vertical-align:top}.note-pdf th{background:#eef2f6}.note-pdf h1,.note-pdf h2,.note-pdf h3{color:#1d4e89;margin:12px 0 4px;page-break-after:avoid}.note-pdf h1{font-size:15pt}.note-pdf h2{font-size:13.5pt}.note-pdf h3{font-size:12.5pt}.note-pdf p,.note-pdf li{margin:3px 0}.note-pdf tr{page-break-inside:avoid}`;
+  function imprimer(texte) {
+    const w = window.open('', '_blank'); if (!w) return false;
+    w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Note-intelligence-Bir-Lkhir</title><style>@page{size:A4;margin:15mm}body{margin:0}${STYLE_NOTE}</style></head><body>${pageNote(texte)}</body></html>`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 400); return true;
+  }
+  const LIB_PDF = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+  async function notePdf(texte, bouton) {
+    bouton.disabled = true; const t0 = bouton.textContent; bouton.textContent = 'Préparation du PDF…';
+    try {
+      // Rendu dans un cadre isolé : les couleurs « oklch » du site ne sont pas lues par html2canvas.
+      const box = document.createElement('iframe'); box.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1200px;border:0';
+      document.body.appendChild(box);
+      const doc = box.contentDocument; doc.open(); doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>body{margin:0;background:#fff;width:180mm}${STYLE_NOTE}</style></head><body>${pageNote(texte)}</body></html>`); doc.close();
+      await new Promise((ok, ko) => { const sc = doc.createElement('script'); sc.src = LIB_PDF; sc.onload = ok; sc.onerror = ko; doc.head.appendChild(sc); setTimeout(ko, 15000); });
+      try {
+        const w = box.contentWindow; const opts = w.JSON.parse(JSON.stringify({ margin: [12, 12, 14, 12], filename: 'Note-intelligence-Bir-Lkhir.pdf', image: { type: 'jpeg', quality: 0.95 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'h1', 'h2', 'h3'] } })); // tableaux créés dans le cadre (sinon « Invalid margin array »)
+        await w.html2pdf().set(opts).from(doc.querySelector('.note-pdf')).save();
+      } finally { setTimeout(() => box.remove(), 5000); }
+    } catch (x) {
+      console.warn('PDF direct impossible, impression', x);
+      if (!imprimer(texte)) message($('#m-j2'), 'err', 'Le navigateur a bloqué la fenêtre : autorisez les fenêtres pour ce site, puis recommencez.');
+    }
+    bouton.disabled = false; bouton.textContent = t0;
+  }
+
   function vue() {
     const e = E.find(x => x.etape === cur), i = E.indexOf(e), prec = E[i - 1], n = E.filter(x => x.valide).length;
     const web = e.etape === 'chercher', ana = e.etape === 'analyser';
@@ -168,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div id="m-j"></div>
       <h3>Résultat</h3><div class="af-res" id="j-res">${e.resultat ? md(e.resultat) : '<span class="sous">Pas encore lancé.</span>'}</div>
       ${(e.sources || []).length ? `<h3>Sources trouvées</h3><ol class="af-src">${e.sources.map(s => `<li><a href="${/^https?:\/\//i.test(s.url) ? esc(s.url) : '#'}" target="_blank" rel="noopener">${esc(s.titre)}</a> <span class="d">${esc(s.date || 'date non précisée')}${s.cite ? ' · citée' : ''}</span></li>`).join('')}</ol>` : ''}
-      ${e.resultat ? '<div class="actions"><button type="button" class="btn petit sec" id="j-cpr">Copier le résultat</button><button type="button" class="btn petit sec" id="j-dl">Télécharger (.md)</button></div>' : ''}
+      ${e.resultat ? '<div class="actions"><button type="button" class="btn petit sec" id="j-cpr">Copier le résultat</button><button type="button" class="btn petit sec" id="j-dl">Télécharger (.md)</button>' + (e.etape === 'ecrire' ? '<button type="button" class="btn petit" id="j-pdf">Télécharger la note en PDF</button>' : '') + '</div>' : ''}
       ${(e.contenu || {}).relance ? `<div class="af-boite af-relance"><b>Deuxième demande (relance)</b><p style="margin:6px 0;font-size:1.1rem">${esc(e.contenu.relance)}</p><div class="actions" style="margin:0"><button type="button" class="btn petit" id="j-rel" ${e.resultat ? '' : 'disabled title="Lancez d\'abord la première demande"'}>Envoyer la relance à Claude</button><button type="button" class="btn petit sec" id="j-relcp">Copier</button></div></div>` : ''}
       ${bas(e)}
       <h3>Remarques et erreurs relevées par la salle</h3>
@@ -194,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if ($('#j-pr0')) $('#j-pr0').onclick = () => { $('#j-pr').value = e.prompt0; brou[e.etape] = lire(); };
     if ($('#j-cpr')) $('#j-cpr').onclick = (ev) => copier(e.resultat, ev.currentTarget);
     if ($('#j-dl')) $('#j-dl').onclick = () => telecharger(`J3-${e.etape}.md`, e.resultat);
+    if ($('#j-pdf')) $('#j-pdf').onclick = (ev) => notePdf(e.resultat, ev.currentTarget);
     if ($('#j-gn')) { const maj = () => { $('#j-gn').href = 'https://news.google.com/search?hl=fr&gl=MA&ceid=MA:fr&q=' + encodeURIComponent($('#j-req').value || 'santé Maroc'); }; maj(); $('#j-req').addEventListener('input', maj); }
     const lancer = async (bouton, web) => {
       const v = lire();
