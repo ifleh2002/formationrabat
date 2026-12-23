@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <h3>Remarques et erreurs relevées par la salle</h3>
       <textarea id="j-rem" rows="4" placeholder="Ce qui est faux, manquant ou inventé… puis corrigez le prompt ou les données et relancez.">${esc(val(e, 'remarques'))}</textarea>
       <div class="actions" style="margin-top:8px"><button type="button" class="btn sec" id="j-save">Enregistrer</button>
-        ${e.valide ? '<span class="tag in" style="align-self:center">Validée</span><button type="button" class="btn petit sec" id="j-inv">Retirer la validation</button>' : '<button type="button" class="btn" id="j-val">Valider cette étape</button>'}
+        ${e.valide ? (e.valide_at ? '<span class="tag in" style="align-self:center">Validée · visible par les inscrits (page « Enquête J3 »)</span>' : '<span class="tag" style="align-self:center">Validée avant la mise en ligne : pas visible des inscrits. Retirez puis validez à nouveau pour publier.</span>') + '<button type="button" class="btn petit sec" id="j-inv">Retirer la validation</button>' : '<button type="button" class="btn" id="j-val">Valider cette étape</button>'}
         ${E[i + 1] ? `<button type="button" class="btn petit sec" id="j-suiv">Étape suivante : ${esc(E[i + 1].titre)} →</button>` : ''}</div>
       <div id="m-j2"></div>`;
     brancher(e, prec);
@@ -265,8 +265,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     if ($('#j-web')) $('#j-web').onclick = (ev) => lancer(ev.currentTarget, true);
     $('#j-save').onclick = async () => { try { await sauver(e); message($('#m-j2'), 'ok', 'Enregistré.'); } catch (x) { message($('#m-j2'), 'err', x.message); } };
-    if ($('#j-val')) $('#j-val').onclick = async () => { try { await sauver(e, { valide: true }); vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
-    if ($('#j-inv')) $('#j-inv').onclick = async () => { try { await sauver(e, { valide: false }); vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-val')) $('#j-val').onclick = async () => { try { await sauver(e, { valide: true }); e.valide_at = new Date().toISOString(); vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-inv')) $('#j-inv').onclick = async () => { try { await sauver(e, { valide: false }); e.valide_at = null; vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
     if ($('#j-suiv')) $('#j-suiv').onclick = async () => { try { await sauver(e); } catch {} aller(E[E.indexOf(e) + 1].etape); };
   }
   charger();

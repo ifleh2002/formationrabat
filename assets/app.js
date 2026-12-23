@@ -206,6 +206,7 @@
     },
     rapporteur(code, atelier_id, action, extra) { return this._req('/functions/v1/rapporteur', { method: 'POST', body: JSON.stringify(Object.assign({ code, atelier_id, action }, extra || {})) }); },
     // Assistant PHI (J2)
+    resultatsJ3(code) { return this._req('/functions/v1/resultats-j3', { method: 'POST', body: JSON.stringify({ code }) }); },
     assistant(code, action, extra) { return this._req('/functions/v1/assistant', { method: 'POST', body: JSON.stringify(Object.assign({ code, action }, extra || {})) }); },
     mettreAuPropre(slug) { return this._req('/functions/v1/assistant', { method: 'POST', body: JSON.stringify({ action: 'mettre_au_propre', slug }) }); },
     competences() { return this.select('competences', 'select=*&order=ordre'); },
@@ -245,7 +246,7 @@
   // ------------------------------------------------------------ mise en page commune
   const PAGES = [
     ['index.html', 'Accueil'], ['fiche.html', 'Ma fiche'], ['diagnostic.html', 'Diagnostic'],
-    ['quiz.html', 'Quiz'], ['ateliers.html', 'Ateliers'], ['documents.html', 'Documents'], ['assistant.html', 'Assistant PHI'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
+    ['quiz.html', 'Quiz'], ['ateliers.html', 'Ateliers'], ['documents.html', 'Documents'], ['assistant.html', 'Assistant PHI'], ['enquete-j3.html', 'Enquête J3'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
   ];
   // Le formateur ne passe ni diagnostic ni quiz : son menu ne garde que les pages communes et son espace.
   const PAGES_FORMATEUR = [['index.html', 'Accueil'], ['resultats.html', 'Espace formateur'], ['atelier-j3.html', 'Atelier J3'], ['atelier-final.html', 'Atelier final'], ['phi-skill.html', 'PHI Skill'], ['documents.html', 'Documents'], ['visio.html', 'Visio']];

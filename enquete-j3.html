@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enquête J3 · Formation PHI &amp; IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script>
+<style>
+  .ej-etape { border: 1px solid #cfd8df; border-radius: 10px; padding: 12px 14px; margin: 12px 0; background: #fff; }
+  .ej-etape.attente { background: #f5f6f7; color: #666; }
+  .ej-etape h3 { margin: 0 0 4px; }
+  .ej-res { overflow-x: auto; margin-top: 8px; }
+  .ej-res table { font-size: .95rem; }
+  .courbe { background: #fff; border: 1px solid #cfd8df; border-radius: 10px; padding: 8px; margin: 10px 0; overflow-x: auto; }
+  .courbe svg { display: block; max-width: 100%; height: auto; }
+  .af-choix { display: none; }
+  .ej-boite { overflow-x: auto; }
+  .ej-boite { background: #fafbfc; border: 1px solid #cfd8df; border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .ej-boite table { width: 100%; border-collapse: collapse; } .ej-boite td, .ej-boite th { border: 1px solid #cfd8df; padding: 5px 7px; text-align: left; vertical-align: top; }
+</style></head><body>
+<main><div class="wrap" style="max-width:900px">
+  <h2>Enquête J3 : les résultats validés</h2>
+  <p class="sous">Chaque étape apparaît ici dès que le formateur la valide en salle. Servez-vous-en pour préparer la partie de votre groupe dans la note d'intelligence. La page se met à jour toute seule.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, esc, API, Moi, message } = App;
+  const { md } = PhiAssistant;
+  if (!Moi.code) { $('#zone').innerHTML = '<div class="msg info">Entrez votre code participant pour voir les résultats.</div>'; return; }
+  function tableau(txt) {
+    let l = String(txt || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !/^\|?\s*:?-{2,}/.test(x));
+    if (l.filter(x => x.includes('|')).length >= 2) l = l.filter(x => x.includes('|'));
+    if (l.length < 2) return null;
+    let sep = '\t';
+    if (l[0].includes('|')) sep = '|'; else if (!l[0].includes('\t')) sep = (l[0].split(';').length > l[0].split(',').length) ? ';' : ',';
+    const cut = (x) => { let c = x.split(sep).map(v => v.trim().replace(/^"|"$/g, '')); if (sep === '|') c = c.filter((v, i, a) => !(i === 0 && v === '') && !(i === a.length - 1 && v === '')); return c; };
+    const tete = cut(l[0]); if (tete.length < 2) return null;
+    return { tete, lignes: l.slice(1).map(cut).filter(c => c.length >= 2) };
+  }
+  function date(v) {
+    v = String(v || '').trim(); let m;
+    if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if ((m = v.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/))) { let y = m[3] ? +m[3] : 2026; if (y < 100) y += 2000; return new Date(Date.UTC(y, +m[2] - 1, +m[1])); }
+    return null;
+  }
+  const jj = (d) => String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0');
+  function barres(titre, paires, couleur) { // paires : [[étiquette, nombre]]
+    if (!paires.length) return '';
+    const W = Math.max(640, paires.length * Math.max(46, Math.min(260, Math.max(...paires.map(p => String(p[0]).length)) * 9)) + 80), H = 340, b = 50, max = Math.max(...paires.map(p => p[1]), 1);
+    const bw = (W - 70) / paires.length;
+    const rects = paires.map((p, i) => { const h = (H - b - 40) * p[1] / max, x = 50 + i * bw, y = H - b - h;
+      return `<rect x="${x + 3}" y="${y}" width="${bw - 6}" height="${h}" fill="${couleur}"/>` + (p[1] ? `<text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" font-size="17" font-weight="700">${p[1]}</text>` : '') +
+        `<text x="${x + bw / 2}" y="${H - b + 20}" text-anchor="middle" font-size="${paires.length > 16 ? 12 : 15}" ${paires.length > 16 ? `transform="rotate(-45 ${x + bw / 2} ${H - b + 20})"` : ''}>${esc(p[0])}</text>`; }).join('');
+    return `<div class="courbe"><b>${esc(titre)}</b><svg viewBox="0 0 ${W} ${H}" width="${W}" font-family="Epilogue, sans-serif"><line x1="48" y1="${H - b}" x2="${W - 10}" y2="${H - b}" stroke="#333"/>${rects}</svg></div>`;
+  }
+  let POP = null, TITRE_COURBE = '';
+  function graphes(txt, choix) {
+    const t = tableau(txt); if (!t) return '<p class="sous">Collez le tableau des cas (une ligne d\'en-tête) dans « Données » pour tracer la courbe.</p>';
+    const trouve = (re) => t.tete.findIndex(h => re.test(h));
+    const cd = choix.d ?? trouve(/date|début|debut|onset|symptôme/i), cl = choix.l ?? trouve(/lieu|commune|quartier|douar|province|localit/i), ca = choix.a ?? trouve(/^âge|^age/i);
+    const opt = (sel) => '<option value="-1">(aucune)</option>' + t.tete.map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h)}</option>`).join('');
+    let h = `<div class="af-choix">${t.lignes.length} cas · Date : <select data-g="d">${opt(cd)}</select> Lieu : <select data-g="l">${opt(cl)}</select> Âge : <select data-g="a">${opt(ca)}</select></div>`;
+    if (cd >= 0) {
+      const ds = t.lignes.map(r => date(r[cd])).filter(Boolean);
+      if (ds.length) {
+        const min = Math.min(...ds), max = Math.max(...ds), n = Math.min(60, Math.round((max - min) / 864e5) + 1), c = new Array(n).fill(0);
+        ds.forEach(d => { const k = Math.round((d - min) / 864e5); if (k < n) c[k]++; });
+        h += barres(`${TITRE_COURBE || 'Courbe épidémique : cas par date de début'} (${ds.length} dates lues${ds.length < t.lignes.length ? `, ${t.lignes.length - ds.length} illisibles` : ''})`, c.map((v, i) => [jj(new Date(min + i * 864e5)), v]), '#c0392b');
+      }
+    }
+    if (cl >= 0) { const m = {}; t.lignes.forEach(r => { const k = (r[cl] || 'non précisé').trim() || 'non précisé'; m[k] = (m[k] || 0) + 1; });
+      const pop = POP || {}; h += barres('Cas par lieu' + (POP ? ' (taux d\'attaque = cas ÷ habitants × 100)' : ''), Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, v]) => [pop[k] ? `${k} : ${v}/${pop[k]} = ${(100 * v / pop[k]).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %` : k, v]), '#1d4e89'); }
+    if (ca >= 0) { const cl2 = [['moins de 15 ans', 0, 14.99], ['15 à 59 ans', 15, 59.99], ['60 ans et plus', 60, 200]]; const m = cl2.map(x => [x[0], 0]); let nd = 0;
+      t.lignes.forEach(r => { const a = parseFloat(String(r[ca]).replace(',', '.')); const k = cl2.findIndex(x => a >= x[1] && a <= x[2]); if (k < 0) nd++; else m[k][1]++; });
+      if (nd) m.push(['non précisé', nd]); h += barres('Cas par âge (ans)', m, '#27885a'); }
+    return h;
+  }
+  let dernier = '';
+  async function charger() {
+    let d; try { d = await API.resultatsJ3(Moi.code); } catch (x) { if (!dernier) message($('#zone'), 'err', x.message); return; }
+    const cle = JSON.stringify(d); if (cle === dernier) return; dernier = cle;
+    const n = d.etapes.filter(e => e.valide).length;
+    $('#zone').innerHTML = (d.foyer ? `<div class="ej-boite"><b>${esc(d.foyer.nom)}</b> (${esc(d.foyer.mention || 'fictif')}) · ${esc(d.foyer.resume || '')}</div>` : '') +
+      `<p><b>${n}/${d.etapes.length}</b> étapes validées.</p>` +
+      d.etapes.map(e => {
+        let h = `<div class="ej-etape ${e.valide ? '' : 'attente'}"><h3>${esc(e.titre)}${e.question ? ` : ${esc(e.question)}` : ''}</h3>`;
+        if (!e.valide && !e.dossier) return h + '<p class="sous" style="margin:0">Pas encore validée en salle.</p></div>';
+        if (e.valide && e.etape === 'analyser' && e.tableau) { POP = e.population; TITRE_COURBE = e.titre_courbe || ''; h += graphes(e.tableau, {}); }
+        if (e.dossier) h += `<div class="ej-boite"><b>Le dossier</b><div style="white-space:pre-wrap;margin-top:6px">${esc(e.dossier)}</div></div>`;
+        if ((e.parties || []).length) h += `<div class="ej-boite"><b>Qui écrit quoi</b><table><thead><tr><th>Groupe</th><th>Partie</th><th>Aide</th></tr></thead><tbody>${e.parties.map(p => `<tr><td>${esc(p.groupe)}</td><td>${esc(p.partie)}</td><td>${esc(p.aide)}</td></tr>`).join('')}</tbody></table></div>`;
+        h += e.valide ? `<div class="ej-res" dir="auto">${md(e.resultat)}</div>` : '<p class="sous" style="margin:0">La note sera affichée ici quand elle sera validée.</p>';
+        return h + '</div>';
+      }).join('');
+  }
+  charger();
+  setInterval(() => { if (!document.hidden) charger(); }, 30000);
+});
+</script>
+</body></html>
