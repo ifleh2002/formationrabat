@@ -223,6 +223,8 @@
     },
     testerPrompt(prompt, signal, regles) { return this._req('/functions/v1/assistant', { method: 'POST', body: JSON.stringify({ action: 'tester', prompt, signal, regles }) }); },
     genererSkill() { return this._req('/functions/v1/assistant', { method: 'POST', body: JSON.stringify({ action: 'generer_skill' }) }); },
+    saveAtelierJ3(etape, champs) { return this._req(`/rest/v1/atelier_j3?etape=eq.${encodeURIComponent(etape)}`, { method: 'PATCH', body: JSON.stringify(champs) }); },
+    lancerJ3(prompt, entree, web) { return this._req('/functions/v1/atelier-j3', { method: 'POST', body: JSON.stringify({ prompt, entree, web: !!web }) }); },
     deleteEchange(id) { return this._req(`/rest/v1/assistant_echanges?id=eq.${id}`, { method: 'DELETE' }); },
     interpreterAtelier(atelier_id) { return this._req('/functions/v1/retour-groupe', { method: 'POST', body: JSON.stringify({ atelier_id, tous: true }) }); },
     async retourCommun(atelier_id, groupes, retour, publie) {
@@ -246,7 +248,7 @@
     ['quiz.html', 'Quiz'], ['ateliers.html', 'Ateliers'], ['documents.html', 'Documents'], ['assistant.html', 'Assistant PHI'], ['messages.html', 'Messages'], ['visio.html', 'Visio'],
   ];
   // Le formateur ne passe ni diagnostic ni quiz : son menu ne garde que les pages communes et son espace.
-  const PAGES_FORMATEUR = [['index.html', 'Accueil'], ['resultats.html', 'Espace formateur'], ['atelier-final.html', 'Atelier final'], ['phi-skill.html', 'PHI Skill'], ['documents.html', 'Documents'], ['visio.html', 'Visio']];
+  const PAGES_FORMATEUR = [['index.html', 'Accueil'], ['resultats.html', 'Espace formateur'], ['atelier-j3.html', 'Atelier J3'], ['atelier-final.html', 'Atelier final'], ['phi-skill.html', 'PHI Skill'], ['documents.html', 'Documents'], ['visio.html', 'Visio']];
   const PAGES_PARTICIPANT = ['fiche.html', 'diagnostic.html', 'quiz.html', 'ateliers.html', 'assistant.html', 'messages.html'];
   function layout() {
     const here = (location.pathname.split('/').pop() || 'index.html');

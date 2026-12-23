@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier J3 · Formation PHI &amp; IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/content.js"></script><script src="assets/config.js"></script>
+
+<script src="assets/app.js"></script><script src="assets/assistant-commun.js"></script>
+<style>
+  .af { font-size: 1.15rem; }
+  .af textarea, .af input[type=text] { width: 100%; font-size: 1.05rem; }
+  .af-onglets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+  .af-onglets button { font-size: 1.1rem; padding: 10px 18px; border-radius: 8px; border: 2px solid #1d4e89; background: #fff; color: #1d4e89; cursor: pointer; font-weight: 600; }
+  .af-onglets button.actif { background: #1d4e89; color: #fff; }
+  .af-onglets button.ok::after { content: " ✓"; }
+  .af-grille { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .af-grille { grid-template-columns: 1fr; } }
+  .af-consigne { background: #fff8e6; border-left: 6px solid #e0a800; border-radius: 8px; padding: 12px 16px; font-size: 1.2rem; white-space: pre-wrap; margin-bottom: 14px; }
+  .af-res { border: 2px solid #d6e6f3; background: #eef5fb; border-radius: 10px; padding: 12px 16px; min-height: 60px; overflow-x: auto; }
+  .af-res table { font-size: 1rem; }
+  .af h3 { margin: 10px 0 6px; }
+  .af-src { margin: 8px 0 0; padding-left: 1.2em; } .af-src li { margin: 4px 0; } .af-src .d { color: #555; font-size: .95rem; }
+  .af-web { border: 2px solid #1d4e89; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; background: #f4f8fc; }
+  .courbe { background: #fff; border: 1px solid #cfd8df; border-radius: 10px; padding: 10px; margin: 10px 0; overflow-x: auto; }
+  .courbe svg { display: block; max-width: 100%; height: auto; }
+  .af-choix { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0; }
+  .af-entete { background: #fff8e6; border-left: 6px solid #e0a800; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; }
+  .af-entete ol { margin: 8px 0; font-size: 1.15rem; } .af-question { font-size: 1.45rem; font-weight: 700; color: #7a4b00; margin: 8px 0 0; }
+  .af-foyer { background: #f3f3f3; border-radius: 8px; padding: 8px 14px; margin: 0 0 8px; font-size: 1rem; }
+  .af-item { border: 1px solid #cfd8df; border-radius: 8px; padding: 10px 14px; margin: 8px 0; background: #fff; font-size: 1.15rem; }
+  .af-item .choix, .af-ligne .choix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .choix button { font-size: .95rem; padding: 5px 10px; border-radius: 6px; border: 1px solid #1d4e89; background: #fff; color: #1d4e89; cursor: pointer; }
+  .choix button.on { background: #1d4e89; color: #fff; }
+  .af-ligne { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #e3e7ea; font-size: 1.1rem; }
+  .af-boite { border: 1px solid #cfd8df; border-radius: 10px; padding: 10px 16px; margin: 12px 0; background: #fafbfc; }
+  .af-boite table { width: 100%; border-collapse: collapse; } .af-boite td, .af-boite th { border: 1px solid #cfd8df; padding: 6px 8px; text-align: left; }
+  .af-alerte { background: #fdecea; border-left: 6px solid #c0392b; }
+  .af-relance { background: #eef7f0; border-left: 6px solid #27885a; }
+  .af-choix select { font-size: 1rem; padding: 4px 8px; }
+</style></head><body>
+<main><div class="wrap af" style="max-width:1400px">
+  <h2>Atelier J3 : une enquête, de la première rumeur à la note au chef</h2>
+  <p class="sous">Une étape par onglet. Chaque étape reprend le résultat de la précédente : 1) lire la consigne, 2) vérifier le texte et le prompt, 3) lancer Claude, 4) noter les erreurs, corriger, relancer, 5) valider.</p>
+  <div id="zone"><div class="vide">Chargement…</div></div>
+</div></main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { $, $$, esc, API, message } = App;
+  const { md, copier, telecharger } = PhiAssistant;
+  if (!API.adminEmail()) { $('#zone').innerHTML = '<div class="msg info">Page réservée au formateur : connectez-vous dans l\'<a href="resultats.html">Espace formateur</a>.</div>'; return; }
+  let E = [], F = {}, cur = localStorage.getItem('phi_j3_onglet') || 'chercher'; const brou = {};
+  const val = (e, k) => (brou[e.etape] && typeof brou[e.etape][k] === 'string') ? brou[e.etape][k] : (e[k] || '');
+
+  async function charger() {
+    let tout; try { tout = await API.select('atelier_j3', 'select=*&order=ordre'); } catch (x) { return message($('#zone'), 'err', x.message); }
+    F = ((tout.find(x => x.etape === '_foyer') || {}).contenu) || {}; E = tout.filter(x => x.ordre > 0);
+    if (!E.length) return message($('#zone'), 'err', 'Étapes introuvables.');
+    if (!E.some(e => e.etape === cur)) cur = E[0].etape;
+    vue();
+  }
+
+  // ---------- lecture d'un tableau collé (CSV, point-virgule, tabulation ou tableau Markdown)
+  function tableau(txt) {
+    let l = String(txt || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !/^\|?\s*:?-{2,}/.test(x));
+    if (l.filter(x => x.includes('|')).length >= 2) l = l.filter(x => x.includes('|'));
+    if (l.length < 2) return null;
+    let sep = '\t';
+    if (l[0].includes('|')) sep = '|'; else if (!l[0].includes('\t')) sep = (l[0].split(';').length > l[0].split(',').length) ? ';' : ',';
+    const cut = (x) => { let c = x.split(sep).map(v => v.trim().replace(/^"|"$/g, '')); if (sep === '|') c = c.filter((v, i, a) => !(i === 0 && v === '') && !(i === a.length - 1 && v === '')); return c; };
+    const tete = cut(l[0]); if (tete.length < 2) return null;
+    return { tete, lignes: l.slice(1).map(cut).filter(c => c.length >= 2) };
+  }
+  function date(v) {
+    v = String(v || '').trim(); let m;
+    if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if ((m = v.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/))) { let y = m[3] ? +m[3] : 2026; if (y < 100) y += 2000; return new Date(Date.UTC(y, +m[2] - 1, +m[1])); }
+    return null;
+  }
+  const jj = (d) => String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0');
+  function barres(titre, paires, couleur) { // paires : [[étiquette, nombre]]
+    if (!paires.length) return '';
+    const W = Math.max(640, paires.length * Math.max(46, Math.min(260, Math.max(...paires.map(p => String(p[0]).length)) * 9)) + 80), H = 340, b = 50, max = Math.max(...paires.map(p => p[1]), 1);
+    const bw = (W - 70) / paires.length;
+    const rects = paires.map((p, i) => { const h = (H - b - 40) * p[1] / max, x = 50 + i * bw, y = H - b - h;
+      return `<rect x="${x + 3}" y="${y}" width="${bw - 6}" height="${h}" fill="${couleur}"/>` + (p[1] ? `<text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" font-size="17" font-weight="700">${p[1]}</text>` : '') +
+        `<text x="${x + bw / 2}" y="${H - b + 20}" text-anchor="middle" font-size="${paires.length > 16 ? 12 : 15}" ${paires.length > 16 ? `transform="rotate(-45 ${x + bw / 2} ${H - b + 20})"` : ''}>${esc(p[0])}</text>`; }).join('');
+    return `<div class="courbe"><b>${esc(titre)}</b><svg viewBox="0 0 ${W} ${H}" width="${W}" font-family="Epilogue, sans-serif"><line x1="48" y1="${H - b}" x2="${W - 10}" y2="${H - b}" stroke="#333"/>${rects}</svg></div>`;
+  }
+  let POP = null, TITRE_COURBE = '';
+  function graphes(txt, choix) {
+    const t = tableau(txt); if (!t) return '<p class="sous">Collez le tableau des cas (une ligne d\'en-tête) dans « Données » pour tracer la courbe.</p>';
+    const trouve = (re) => t.tete.findIndex(h => re.test(h));
+    const cd = choix.d ?? trouve(/date|début|debut|onset|symptôme/i), cl = choix.l ?? trouve(/lieu|commune|quartier|douar|province|localit/i), ca = choix.a ?? trouve(/^âge|^age/i);
+    const opt = (sel) => '<option value="-1">(aucune)</option>' + t.tete.map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h)}</option>`).join('');
+    let h = `<div class="af-choix">${t.lignes.length} cas · Date : <select data-g="d">${opt(cd)}</select> Lieu : <select data-g="l">${opt(cl)}</select> Âge : <select data-g="a">${opt(ca)}</select></div>`;
+    if (cd >= 0) {
+      const ds = t.lignes.map(r => date(r[cd])).filter(Boolean);
+      if (ds.length) {
+        const min = Math.min(...ds), max = Math.max(...ds), n = Math.min(60, Math.round((max - min) / 864e5) + 1), c = new Array(n).fill(0);
+        ds.forEach(d => { const k = Math.round((d - min) / 864e5); if (k < n) c[k]++; });
+        h += barres(`${TITRE_COURBE || 'Courbe épidémique : cas par date de début'} (${ds.length} dates lues${ds.length < t.lignes.length ? `, ${t.lignes.length - ds.length} illisibles` : ''})`, c.map((v, i) => [jj(new Date(min + i * 864e5)), v]), '#c0392b');
+      }
+    }
+    if (cl >= 0) { const m = {}; t.lignes.forEach(r => { const k = (r[cl] || 'non précisé').trim() || 'non précisé'; m[k] = (m[k] || 0) + 1; });
+      const pop = POP || {}; h += barres('Cas par lieu' + (POP ? ' (taux d\'attaque = cas ÷ habitants × 100)' : ''), Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, v]) => [pop[k] ? `${k} : ${v}/${pop[k]} = ${(100 * v / pop[k]).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %` : k, v]), '#1d4e89'); }
+    if (ca >= 0) { const cl2 = [['moins de 15 ans', 0, 14.99], ['15 à 59 ans', 15, 59.99], ['60 ans et plus', 60, 200]]; const m = cl2.map(x => [x[0], 0]); let nd = 0;
+      t.lignes.forEach(r => { const a = parseFloat(String(r[ca]).replace(',', '.')); const k = cl2.findIndex(x => a >= x[1] && a <= x[2]); if (k < 0) nd++; else m[k][1]++; });
+      if (nd) m.push(['non précisé', nd]); h += barres('Cas par âge (ans)', m, '#27885a'); }
+    return h;
+  }
+
+  function choix(cle, options, votes) { return `<div class="choix">${options.map(o => `<button type="button" data-vote="${esc(cle)}" data-val="${esc(o)}" class="${votes[cle] === o ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>`; }
+  function tab(cols, lignes) { return `<table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${lignes.map(l => `<tr>${l.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }
+  function entete(e) {
+    const c = e.contenu || {};
+    return `<div class="af-entete">${c.titre ? `<b style="font-size:1.3rem">${esc(c.titre)}</b>` : ''}${c.horaire ? ` <span class="tag">${esc(c.horaire)}</span>` : ''}
+      ${c.intro ? `<p style="margin:6px 0">${esc(c.intro)}</p>` : ''}${(c.etapes_salle || []).length ? `<ol>${c.etapes_salle.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      ${c.question_salle ? `<p class="af-question">❓ ${esc(c.question_salle)}</p>` : ''}${e.consigne ? `<p style="white-space:pre-wrap">${esc(e.consigne)}</p>` : ''}</div>`;
+  }
+  function haut(e) {
+    const c = e.contenu || {}, v = e.votes || {}; let h = '';
+    if ((c.liens || []).length) h += `<div class="actions">${c.liens.filter(l => /^https:\/\//.test(l.url)).map(l => `<a class="btn sec" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.titre)}</a>`).join('')}</div>`;
+    const autres = (c.textes || []).map((t, k) => [t, k]).filter(([t, k]) => k > 0 && !t.modifiable);
+    if (autres.length) h += `<div class="af-grille" style="margin-top:10px">${autres.map(([t, k]) => `<div class="af-boite" style="margin:0"><b>${esc(t.titre)}</b><pre dir="auto" style="white-space:pre-wrap;font-size:1.05rem;margin:6px 0">${esc(t.texte)}</pre><div class="actions" style="margin:0"><button type="button" class="btn petit sec" data-tcp="${k}">Copier</button>${e.etape === 'chercher' ? `<button type="button" class="btn petit sec" data-treq="${k}">Mettre dans la recherche</button>` : `<button type="button" class="btn petit sec" data-tuse="${k}">Utiliser comme données</button>`}</div></div>`).join('')}</div>`;
+    if ((c.liste || []).length) h += `<h3>Les informations : votez à main levée, puis cliquez le choix de la salle</h3>${c.liste.map((x, k) => `<div class="af-item"><div dir="auto">${esc(x)}</div>${choix('i' + k, c.vote || [], v)}</div>`).join('')}`;
+    if (c.avant_ia) h += `<div class="af-boite af-alerte"><b>⚠ ${esc(c.avant_ia.titre || 'À montrer, à ne pas copier')}</b>${tab(c.avant_ia.colonnes || [], c.avant_ia.lignes || [])}<p style="margin:8px 0 0"><b>${esc(c.avant_ia.regle || '')}</b></p></div>`;
+    if ((c.parties || []).length) h += `<div class="af-boite"><b>Qui écrit quoi</b>${tab(['Groupe', 'Partie', 'Aide'], c.parties.map(p => [p.groupe, p.partie, p.aide]))}</div>`;
+    return h;
+  }
+  function bas(e) {
+    const c = e.contenu || {}, v = e.votes || {}; let h = '';
+    if ((c.questions_rsi || []).length) { const oui = c.questions_rsi.filter((_, k) => v['rsi' + k] === 'Oui').length;
+      h += `<div class="af-boite"><b>Les 4 questions de l'annexe 2 du RSI</b>${c.questions_rsi.map((q, k) => `<div class="af-ligne"><span>${k + 1}. ${esc(q)}</span>${choix('rsi' + k, ['Oui', 'Non', 'On ne sait pas'], v)}</div>`).join('')}
+        <p style="font-size:1.25rem;margin:10px 0 4px"><b>${oui} « oui » sur 4</b>${oui >= 2 ? ' : à transmettre pour notification.' : ''}</p>${c.regle_rsi ? `<p class="sous" style="margin:0">${esc(c.regle_rsi)}</p>` : ''}</div>`; }
+    if ((c.grille_risque || []).length) h += `<div class="af-boite"><b>Le niveau de risque : vote de la salle</b>${c.grille_risque.map((g, k) => `<div class="af-ligne"><span><b>${esc(g[0])}</b> : ${esc(g[1] || '')}</span>${choix('risque' + k, c.choix_risque || ['Faible', 'Moyen', 'Élevé'], v)}</div>`).join('')}</div>`;
+    return h;
+  }
+
+  function vue() {
+    const e = E.find(x => x.etape === cur), i = E.indexOf(e), prec = E[i - 1], n = E.filter(x => x.valide).length;
+    const web = e.etape === 'chercher', ana = e.etape === 'analyser';
+    const q = val(e, 'requete'); const mod = ((e.contenu || {}).textes || []).find(t => t.modifiable);
+    POP = (e.contenu || {}).population || null; TITRE_COURBE = ((e.contenu || {}).graphique || {}).titre || '';
+    $('#zone').innerHTML = `<div class="af-onglets">${E.map(x => `<button type="button" data-o="${esc(x.etape)}" class="${x.etape === cur ? 'actif' : ''} ${x.valide ? 'ok' : ''}">${esc(x.titre)}</button>`).join('')}</div>
+      <p class="sous" style="margin-top:0">${n}/${E.length} étapes validées</p>
+      ${F.foyer ? `<div class="af-foyer"><b>${esc(F.foyer.nom)}</b> (${esc(F.foyer.mention || 'fictif')}) · ${esc(F.foyer.resume || '')}${e.etape === 'chercher' && F.foyer.premier_message ? `<br><b style="font-size:1.2rem">${esc(F.foyer.premier_message)}</b>` : ''}</div>` : ''}
+      ${entete(e)}
+      ${web ? `<div class="af-web"><label for="j-req"><b>Recherche web</b> (mots-clés, maladie, lieu, période)</label>
+        <input type="text" id="j-req" value="${esc(q)}" placeholder="ex. intoxication alimentaire Maroc décembre 2026">
+        <div class="actions" style="margin-top:8px"><button type="button" class="btn" id="j-web">Chercher sur le web avec Claude</button>
+          <a class="btn sec" id="j-gn" target="_blank" rel="noopener">Google Actualités</a><a class="btn sec" id="j-ga" target="_blank" rel="noopener" href="https://www.google.com/alerts">Google Alertes</a></div>
+        <p class="sous" style="margin:6px 0 0">Claude cherche avec le prompt ci-dessous et renvoie chaque information avec sa date et son lien.</p></div>` : ''}
+      ${haut(e)}
+      <div class="af-grille">
+        <div><h3>Données ${web ? '(facultatif : un texte à analyser)' : '(texte ou tableau de l\'étape)'}</h3>
+          <textarea id="j-ent" rows="14" class="mono">${esc(val(e, 'entree'))}</textarea>
+          <div class="actions">${prec && prec.resultat ? `<button type="button" class="btn petit sec" id="j-prec">Reprendre le résultat de « ${esc(prec.titre)} »</button>` : ''}
+            ${e.entree0 ? '<button type="button" class="btn petit sec" id="j-ent0">Revenir aux données de départ</button>' : ''}
+            <button type="button" class="btn petit sec" id="j-cpe">Copier</button></div></div>
+        <div><h3>Prompt de l'étape</h3>
+          <textarea id="j-pr" rows="14">${esc(val(e, 'prompt'))}</textarea>
+          <div class="actions"><button type="button" class="btn petit sec" id="j-cpp">Copier le prompt</button>
+            ${e.prompt0 ? '<button type="button" class="btn petit sec" id="j-pr0">Revenir au prompt de départ</button>' : ''}</div></div>
+      </div>
+      ${mod ? `<h3>${esc(mod.titre)}</h3><textarea id="j-dic" rows="14">${esc(val(e, 'dictee'))}</textarea><p class="sous" style="margin:4px 0 0">La dictée est envoyée à Claude avec les données.</p>` : ''}
+      ${ana ? `<h3>Courbe et répartitions (calculées sur le tableau des données, sans IA)</h3><div id="j-g">${graphes(val(e, 'entree'), {})}</div>` : ''}
+      <div class="actions" style="margin-top:12px">${web ? '' : '<button type="button" class="btn" id="j-go">Lancer avec Claude</button>'}</div>
+      <div id="m-j"></div>
+      <h3>Résultat</h3><div class="af-res" id="j-res">${e.resultat ? md(e.resultat) : '<span class="sous">Pas encore lancé.</span>'}</div>
+      ${(e.sources || []).length ? `<h3>Sources trouvées</h3><ol class="af-src">${e.sources.map(s => `<li><a href="${/^https?:\/\//i.test(s.url) ? esc(s.url) : '#'}" target="_blank" rel="noopener">${esc(s.titre)}</a> <span class="d">${esc(s.date || 'date non précisée')}${s.cite ? ' · citée' : ''}</span></li>`).join('')}</ol>` : ''}
+      ${e.resultat ? '<div class="actions"><button type="button" class="btn petit sec" id="j-cpr">Copier le résultat</button><button type="button" class="btn petit sec" id="j-dl">Télécharger (.md)</button></div>' : ''}
+      ${(e.contenu || {}).relance ? `<div class="af-boite af-relance"><b>Deuxième demande (relance)</b><p style="margin:6px 0;font-size:1.1rem">${esc(e.contenu.relance)}</p><div class="actions" style="margin:0"><button type="button" class="btn petit" id="j-rel" ${e.resultat ? '' : 'disabled title="Lancez d\'abord la première demande"'}>Envoyer la relance à Claude</button><button type="button" class="btn petit sec" id="j-relcp">Copier</button></div></div>` : ''}
+      ${bas(e)}
+      <h3>Remarques et erreurs relevées par la salle</h3>
+      <textarea id="j-rem" rows="4" placeholder="Ce qui est faux, manquant ou inventé… puis corrigez le prompt ou les données et relancez.">${esc(val(e, 'remarques'))}</textarea>
+      <div class="actions" style="margin-top:8px"><button type="button" class="btn sec" id="j-save">Enregistrer</button>
+        ${e.valide ? '<span class="tag in" style="align-self:center">Validée</span><button type="button" class="btn petit sec" id="j-inv">Retirer la validation</button>' : '<button type="button" class="btn" id="j-val">Valider cette étape</button>'}
+        ${E[i + 1] ? `<button type="button" class="btn petit sec" id="j-suiv">Étape suivante : ${esc(E[i + 1].titre)} →</button>` : ''}</div>
+      <div id="m-j2"></div>`;
+    brancher(e, prec);
+  }
+  function lire() { const o = { entree: $('#j-ent').value, prompt: $('#j-pr').value, remarques: $('#j-rem').value }; if ($('#j-req')) o.requete = $('#j-req').value; if ($('#j-dic')) o.dictee = $('#j-dic').value; return o; }
+  async function sauver(e, extra) { const v = Object.assign(lire(), extra || {}, { updated_at: new Date().toISOString() }); await API.saveAtelierJ3(e.etape, v); Object.assign(e, v); delete brou[e.etape]; }
+  function aller(et) { if (E.some(x => x.etape === cur)) brou[cur] = lire(); cur = et; localStorage.setItem('phi_j3_onglet', cur); vue(); window.scrollTo(0, 0); }
+  function brancher(e, prec) {
+    $$('[data-o]').forEach(b => b.onclick = () => aller(b.dataset.o));
+    ['#j-ent', '#j-pr', '#j-rem', '#j-req', '#j-dic'].forEach(s => $(s) && $(s).addEventListener('input', () => { brou[e.etape] = lire(); }));
+    const majG = (choix) => { if ($('#j-g')) { $('#j-g').innerHTML = graphes($('#j-ent').value, choix || {}); $$('[data-g]').forEach(sl => sl.onchange = () => { const c = {}; $$('[data-g]').forEach(x => c[x.dataset.g] = +x.value); majG(c); }); } };
+    majG(); if ($('#j-g')) $('#j-ent').addEventListener('change', () => majG());
+    $('#j-cpe').onclick = (ev) => copier($('#j-ent').value, ev.currentTarget);
+    $('#j-cpp').onclick = (ev) => copier($('#j-pr').value, ev.currentTarget);
+    if ($('#j-prec')) $('#j-prec').onclick = () => { $('#j-ent').value = prec.resultat; brou[e.etape] = lire(); majG(); };
+    if ($('#j-ent0')) $('#j-ent0').onclick = () => { $('#j-ent').value = e.entree0; brou[e.etape] = lire(); majG(); };
+    if ($('#j-pr0')) $('#j-pr0').onclick = () => { $('#j-pr').value = e.prompt0; brou[e.etape] = lire(); };
+    if ($('#j-cpr')) $('#j-cpr').onclick = (ev) => copier(e.resultat, ev.currentTarget);
+    if ($('#j-dl')) $('#j-dl').onclick = () => telecharger(`J3-${e.etape}.md`, e.resultat);
+    if ($('#j-gn')) { const maj = () => { $('#j-gn').href = 'https://news.google.com/search?hl=fr&gl=MA&ceid=MA:fr&q=' + encodeURIComponent($('#j-req').value || 'santé Maroc'); }; maj(); $('#j-req').addEventListener('input', maj); }
+    const lancer = async (bouton, web) => {
+      const v = lire();
+      if (!v.prompt.trim()) return message($('#m-j'), 'err', 'Le prompt est vide.');
+      if (!web && !v.entree.trim()) return message($('#m-j'), 'err', 'Collez d\'abord le texte ou le tableau à traiter.');
+      const prompt = web && v.requete && v.requete.trim() ? `${v.prompt}\n\nRecherche demandée : ${v.requete.trim()}` : v.prompt;
+      bouton.disabled = true; message($('#m-j'), 'info', web ? 'Claude cherche sur le web (30 à 90 secondes)…' : 'Claude travaille (20 à 40 secondes)…');
+      const mod = ((e.contenu || {}).textes || []).find(t => t.modifiable);
+      const donnees = v.dictee && mod ? `${v.entree}\n\n${mod.titre} :\n${v.dictee}` : v.entree;
+      try { const r = await API.lancerJ3(prompt, donnees, web); await sauver(e, { resultat: r.sortie, sources: r.sources || [] }); vue(); }
+      catch (x) { message($('#m-j'), 'err', x.message); bouton.disabled = false; }
+    };
+    if ($('#j-go')) $('#j-go').onclick = (ev) => lancer(ev.currentTarget, false);
+    const c = e.contenu || {};
+    $$('[data-tcp]').forEach(b => b.onclick = () => copier(c.textes[+b.dataset.tcp].texte, b));
+    $$('[data-tuse]').forEach(b => b.onclick = () => { $('#j-ent').value = c.textes[+b.dataset.tuse].texte; brou[e.etape] = lire(); majG(); });
+    $$('[data-treq]').forEach(b => b.onclick = () => { $('#j-req').value = c.textes[+b.dataset.treq].texte; brou[e.etape] = lire(); $('#j-req').dispatchEvent(new Event('input')); });
+    $$('[data-vote]').forEach(b => b.onclick = async () => {
+      const votes = Object.assign({}, e.votes || {}); votes[b.dataset.vote] = votes[b.dataset.vote] === b.dataset.val ? '' : b.dataset.val;
+      brou[e.etape] = lire(); e.votes = votes; vue();
+      try { await API.saveAtelierJ3(e.etape, { votes }); } catch (x) { message($('#m-j2'), 'err', x.message); }
+    });
+    if ($('#j-relcp')) $('#j-relcp').onclick = (ev) => copier(c.relance, ev.currentTarget);
+    if ($('#j-rel')) $('#j-rel').onclick = async (ev) => {
+      const b = ev.currentTarget; const v = lire(); b.disabled = true; message($('#m-j'), 'info', 'Claude relit sa réponse (20 à 40 secondes)…');
+      const mod = (c.textes || []).find(t => t.modifiable);
+      const donnees = `${v.dictee && mod ? `${v.entree}\n\n${mod.titre} :\n${v.dictee}` : v.entree}\n\n<reponse_precedente>\n${e.resultat}\n</reponse_precedente>`;
+      const prompt = `${v.prompt}\n\nTu as déjà répondu (voir <reponse_precedente>). Nouvelle demande : ${c.relance}`;
+      try { const r = await API.lancerJ3(prompt, donnees, false); await sauver(e, { resultat: r.sortie }); vue(); }
+      catch (x) { message($('#m-j'), 'err', x.message); b.disabled = false; }
+    };
+    if ($('#j-web')) $('#j-web').onclick = (ev) => lancer(ev.currentTarget, true);
+    $('#j-save').onclick = async () => { try { await sauver(e); message($('#m-j2'), 'ok', 'Enregistré.'); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-val')) $('#j-val').onclick = async () => { try { await sauver(e, { valide: true }); vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-inv')) $('#j-inv').onclick = async () => { try { await sauver(e, { valide: false }); vue(); } catch (x) { message($('#m-j2'), 'err', x.message); } };
+    if ($('#j-suiv')) $('#j-suiv').onclick = async () => { try { await sauver(e); } catch {} aller(E[E.indexOf(e) + 1].etape); };
+  }
+  charger();
+});
+</script>
+</body></html>
